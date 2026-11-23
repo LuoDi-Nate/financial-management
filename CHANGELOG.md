@@ -2,9 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.43.0] · Beta · 退休资金净额
+## [v1.43.0] · 2026-11-23 · 退休资金净额
 
 - 新建退休计划默认剔除全家负债，存量计划保持原口径。完整数据下毛额与净额的缺口、预计月份和积累路径不变；数据不全时显示已知小计。无数据库迁移。
+- 已从 `5b498a06` 发布；生产健康及登录检查通过。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/45148490579)通过，`v1.43.0` 与 `latest` 镜像可拉取。[发布说明与截图](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.43.0)。
 
 ## [v1.42.1] · 2026-11-20 · 退休目标详情与旧版对齐
 
