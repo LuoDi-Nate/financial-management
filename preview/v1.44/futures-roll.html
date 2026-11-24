@@ -4,159 +4,154 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>家庭账房 · 滚贴水账本</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Noto+Serif+SC:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,400;500&amp;display=swap">
   <link rel="stylesheet" href="../assets/style.css">
   <link rel="stylesheet" href="../../src/main/resources/static/css/style.css">
-  <style>
-    * { box-sizing: border-box; letter-spacing: 0; }
-    [hidden] { display: none !important; }
-    body, h1, h2, h3, p, dd { margin: 0; }
-    body { line-height: 1.55; }
-    :focus-visible { outline: 2px solid var(--forest); outline-offset: 3px; }
-    .shell { max-width: 1080px; margin-inline: auto; padding-inline: 24px; }
-    .masthead { border-block: 3px solid var(--ink); border-bottom-width: 1px; }
-    .masthead .shell { padding-block: 9px; }
-    .row, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-    .row { justify-content: space-between; }
-    .actions { margin-top: 12px; }
-    .brand, h1, h2, h3 { font-family: "Fraunces", "Noto Serif SC", serif; font-weight: 650; }
-    .brand { font-size: 21px; }
-    h1 { font-size: 29px; }
-    h2 { font-size: 20px; }
-    h3 { font-size: 16px; }
-    main { padding-block: 20px 56px; }
-    .muted { color: var(--ink-soft); font-size: 13px; }
-    .status { color: var(--rust); font-weight: 650; }
-    .number { font-family: "JetBrains Mono", "Noto Sans SC", monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .band { border-bottom: 1px solid var(--rule); padding-block: 16px; }
-    .summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px 20px; margin: 10px 0 0; }
-    .summary dd { font-size: 22px; font-weight: 650; }
-    .summary dt, .split dt { font-size: 13px; color: var(--ink-soft); }
-    .split { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 7px 14px; margin: 10px 0 0; }
-    .split > div { padding-top: 6px; border-top: 1px solid var(--rule-soft); }
-    .split dd { font-size: 16px; font-weight: 600; }
-    .navline { display: flex; gap: 14px; border-bottom: 1px solid var(--rule); margin-top: 12px; }
-    .tab { border: 0; border-bottom: 2px solid transparent; font: inherit; background: transparent; color: var(--ink-soft); cursor: pointer; padding: 7px 3px; min-height: 42px; }
-    .tab[aria-pressed=true] { color: var(--forest); border-color: var(--forest); font-weight: 650; }
-    .segments { display: inline-flex; flex-wrap: wrap; gap: 2px; }
-    .segments button[aria-pressed=true] { background: var(--forest); color: white; }
-    .note { margin-top: 9px; }
-    .duedate { border-inline-start: 3px solid var(--brass-deep); padding: 5px 0 5px 12px; }
-    .legs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 18px; margin-top: 6px; }
-    .leg { border-bottom: 1px solid var(--rule-soft); padding-block: 7px; min-width: 0; }
-    .track { width: 100%; height: 6px; background: var(--rule-soft); margin: 8px 0 3px; }
-    .track span { display: block; height: 100%; background: var(--forest); }
-    .notice { background: var(--card); color: var(--ink-soft); padding: 8px 11px; margin-top: 9px; font-size: 13px; }
-    table.ledger { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
-    .ledger th, .ledger td { border-bottom: 1px solid var(--rule-soft); padding: 7px 5px; text-align: right; }
-    .ledger th { color: var(--ink-soft); font-weight: 550; }
-    .ledger th:first-child, .ledger td:first-child { text-align: left; padding-inline-start: 0; }
-    .ledger td { overflow-wrap: anywhere; }
-    .form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 15px; margin-top: 13px; }
-    .form-grid label { display: grid; align-content: start; gap: 3px; min-width: 0; }
-    .form-grid input, .form-grid select { width: 100%; min-width: 0; min-height: 38px; }
-    .span-all { grid-column: 1 / -1; }
-    dialog { width: min(580px,calc(100% - 22px)); max-height: calc(100% - 22px); color: var(--ink); padding: 18px; }
-    dialog::backdrop { background: #151f1f65; }
-    .priv-on [data-private] { visibility: hidden; }
-    .preview-controls { gap: 6px 12px; font-size: 13px; }
-    .preview-controls select { max-width: 115px; }
-    button:disabled { cursor: not-allowed; opacity: .55; }
-    @media (max-width: 620px) {
-      .shell { padding-inline: 13px; }
-      h1 { font-size: 25px; }
-      .summary, .split { grid-template-columns: repeat(2,minmax(0,1fr)); }
-      .summary dd { font-size: 19px; }
-      .ledger thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-      .ledger, .ledger tbody { display: block; }
-      .ledger tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 10px; border-bottom: 1px solid var(--rule-soft); padding-block: 7px; }
-      .ledger td, .ledger td:first-child { display: block; text-align: left; border: 0; padding: 0; }
-      .ledger td:first-child { grid-column: 1 / -1; font-weight: 650; }
-      .ledger td[data-label]::before { content: attr(data-label); display: block; color: var(--ink-soft); font: 12px/1.5 "Noto Sans SC",sans-serif; }
-    }
-    @media (max-width: 360px) {
-      .form-grid, .legs { grid-template-columns: minmax(0,1fr); }
-    }
-  </style>
+  <link rel="stylesheet" href="../../src/main/resources/static/css/retirement.css">
+  <link rel="stylesheet" href="futures-roll.css">
 </head>
-<body>
-  <header class="masthead">
-    <div class="shell row">
-      <div class="brand">家庭账房</div>
-      <div class="actions preview-controls" style="margin-top:0">
-        <span class="muted">预览 · 合成数据</span>
-        <label>状态 <select id="fixture" class="field-input"><option value="normal">完整行情</option><option value="no-index">指数缺失</option><option value="stale">资金过期</option><option value="waiting">今结未到</option></select></label>
-        <label><input type="checkbox" id="privacy"> 隐私</label>
-      </div>
+<body class="roll-preview">
+  <header class="roll-top">
+    <div class="roll-wrap roll-row">
+      <div class="roll-brand"><span class="font-display">家庭账房</span><span class="roll-muted">账户</span></div>
+      <label class="roll-privacy"><input id="privacy" type="checkbox"> 隐私模式</label>
     </div>
   </header>
-  <main class="shell">
-    <div class="muted">账户簿 / 股指期货账户</div>
-    <div class="row"><h1>滚贴水账本</h1><button id="start" type="button" class="btn-ink">开始记录</button></div>
-    <output id="feedback" class="muted" aria-live="polite"></output>
-    <section id="empty" class="band" hidden><h2>还未建立滚动记录</h2><p class="muted">接入已有仓位，或从第一笔成交开始。</p></section>
-    <div id="book">
-      <div class="navline" aria-label="账户视图">
-        <button type="button" class="tab" data-view="overview" aria-pressed="true" aria-controls="overview">账户概览</button>
-        <button type="button" class="tab" data-view="history" aria-pressed="false" aria-controls="history">成交与核对</button>
+
+  <main class="roll-wrap" id="account">
+    <nav class="retire-breadcrumb" aria-label="当前位置"><span>账户</span><span aria-hidden="true">/</span><span>股指期货账户</span></nav>
+    <header class="roll-heading">
+      <div>
+        <p class="eyebrow">滚 · 贴 · 水 · 账 · 本</p>
+        <h1 id="page-title" tabindex="-1">股指期货账户</h1>
+        <p class="roll-muted" id="account-meta">人民币 · CNY</p>
       </div>
-      <section id="overview">
-        <section class="band" aria-labelledby="earn-heading">
-          <div class="row"><h2 id="earn-heading">策略收益</h2><span class="muted" id="priced-through"></span></div>
-          <dl class="summary">
-            <div><dt id="today-label">本交易日</dt><dd class="number" id="daily" data-private></dd></div>
-            <div><dt>本月</dt><dd class="number" id="month" data-private></dd></div>
-            <div><dt>起算以来</dt><dd class="number" id="total" data-private></dd></div>
-            <div><dt>本交易日收盘口径</dt><dd class="number" id="close-amount" data-private></dd></div>
-          </dl>
-          <div class="row note"><span class="muted" id="earn-note"></span><div class="segments" aria-label="收益口径">
-            <button class="btn-paper text-xs" type="button" data-mode="settle" aria-pressed="true">日终结算</button>
-            <button class="btn-paper text-xs" type="button" data-mode="close" aria-pressed="false">收盘估算</button>
-          </div></div>
-          <div class="row note"><h3>收益拆分</h3><div class="segments" aria-label="收益拆分区间">
-            <button class="btn-paper text-xs" type="button" data-period="daily" aria-pressed="true">本日</button>
-            <button class="btn-paper text-xs" type="button" data-period="month" aria-pressed="false">本月</button>
-            <button class="btn-paper text-xs" type="button" data-period="total" aria-pressed="false">累计</button>
-          </div></div>
-          <dl id="split" class="split"></dl>
-        </section>
-        <section class="band" aria-labelledby="next-heading">
-          <div class="row"><h2 id="next-heading">下一期换月</h2><button class="btn-paper text-xs" type="button" id="schedule">设置下一期</button></div>
-          <p class="duedate note" id="roll-state" aria-live="polite"></p>
-          <div class="legs" id="legs"></div>
-        </section>
-        <section class="band" aria-labelledby="position-heading">
-          <div class="row"><h2 id="position-heading">贴水持仓</h2><button class="btn-paper text-xs" type="button" id="move">记成交</button></div>
-          <table class="ledger"><thead><tr><th scope="col">合约</th><th scope="col">多头手数</th><th scope="col">收盘 / 结算</th><th scope="col">收盘贴水</th><th scope="col">名义敞口</th><th scope="col">最后交易日</th></tr></thead><tbody id="positions"></tbody></table>
-          <p class="muted note" id="position-note"></p>
-        </section>
-        <section class="band" aria-labelledby="cash-heading">
-          <div class="row"><h2 id="cash-heading">资金与风险</h2><button class="btn-paper text-xs" type="button" id="check">核对结算单</button></div>
-          <dl class="summary" id="funds"></dl>
-          <p class="muted note" id="fund-note"></p>
-          <div class="row note"><span class="muted">指数下跌情景</span><div class="segments" aria-label="指数下跌幅度">
-            <button type="button" class="btn-paper text-xs" data-stress="3" aria-pressed="false">3%</button>
-            <button type="button" class="btn-paper text-xs" data-stress="5" aria-pressed="true">5%</button>
-            <button type="button" class="btn-paper text-xs" data-stress="10" aria-pressed="false">10%</button>
-          </div></div>
-          <p class="notice" id="stress-result" data-private></p>
-        </section>
+      <button type="button" class="btn-ink" id="move">记成交</button>
+    </header>
+    <p id="feedback" class="roll-feedback" role="status" hidden></p>
+
+    <div id="workspace">
+      <section id="empty" class="bracket-card roll-empty" hidden>
+        <h2>还未建立滚动记录</h2>
+        <p class="roll-muted">接入已有持仓，或从第一笔成交开始。</p>
+        <button type="button" class="btn-ink" id="start">开始一轮滚动</button>
       </section>
-      <section id="history" class="band" hidden>
-        <div class="row"><h2>成交与核对</h2><button class="btn-paper text-xs" id="add-history" type="button">记成交</button></div>
-        <p class="muted note" id="opening"></p>
-        <table class="ledger"><thead><tr><th scope="col">交易日</th><th scope="col">事项</th><th scope="col">手数</th><th scope="col">实际均价</th><th scope="col">手续费</th></tr></thead><tbody id="events"></tbody></table>
-        <p class="notice" id="reconciliation" data-private></p>
-      </section>
+
+      <div id="book">
+        <div class="retire-tabs" role="tablist" aria-label="滚贴水账本视图">
+          <button type="button" role="tab" id="tab-overview" data-view="overview" aria-selected="true" aria-controls="overview">账户概览</button>
+          <button type="button" role="tab" id="tab-history" data-view="history" aria-selected="false" aria-controls="history" tabindex="-1">成交与核对</button>
+        </div>
+        <section id="overview" role="tabpanel" aria-labelledby="tab-overview">
+          <div class="paper-card roll-balance">
+            <div class="roll-balance-primary">
+              <p class="kpi-eyebrow">券商结算后权益</p>
+              <div class="kpi-value tnum" id="equity" data-priv></div>
+              <p class="roll-muted" id="balance-date"></p>
+            </div>
+            <dl class="roll-balances" id="balance-metrics"></dl>
+          </div>
+
+          <div class="roll-columns">
+            <section class="roll-earnings" aria-labelledby="earn-heading">
+              <header class="roll-row roll-section-head">
+                <h2 id="earn-heading">策略收益</h2>
+                <div class="roll-segments" role="group" aria-label="收益口径">
+                  <button type="button" class="btn-paper" data-mode="settle" aria-pressed="true">日终结算</button>
+                  <button type="button" class="btn-paper" data-mode="close" aria-pressed="false">收盘估算</button>
+                </div>
+              </header>
+              <div class="roll-earn-total">
+                <div><p class="roll-muted" id="today-label">本交易日收益</p><p class="roll-earn-value font-display tnum" id="daily" data-priv></p></div>
+                <dl class="roll-period-totals">
+                  <div><dt>本月</dt><dd class="font-mono tnum" id="month" data-priv></dd></div>
+                  <div><dt>起算以来</dt><dd class="font-mono tnum" id="total" data-priv></dd></div>
+                </dl>
+              </div>
+              <p class="roll-muted roll-earn-note"><span id="priced-through"></span> · <span id="earn-note"></span></p>
+              <p class="roll-muted" id="close-reference">同日收盘估算 <span class="font-mono tnum" id="close-amount" data-priv></span></p>
+              <div class="roll-row roll-split-head">
+                <h3>收益拆分</h3>
+                <div class="roll-segments" role="group" aria-label="收益拆分区间">
+                  <button type="button" class="btn-paper" data-period="daily" aria-pressed="true">本日</button>
+                  <button type="button" class="btn-paper" data-period="month" aria-pressed="false">本月</button>
+                  <button type="button" class="btn-paper" data-period="total" aria-pressed="false">累计</button>
+                </div>
+              </div>
+              <dl class="roll-lines" id="split"></dl>
+            </section>
+
+            <div class="roll-side">
+              <section class="roll-memo" aria-labelledby="next-heading">
+                <header class="roll-row roll-section-head"><h2 id="next-heading">下一期换月</h2><button class="btn-ghost" type="button" id="schedule">设置下一期</button></header>
+                <p id="roll-status" class="pill pill-brass"></p>
+                <p id="roll-state" class="roll-muted" aria-live="polite"></p>
+                <div id="legs"></div>
+              </section>
+              <section class="roll-risk" aria-labelledby="cash-heading">
+                <header class="roll-row roll-section-head"><h2 id="cash-heading">资金与风险</h2><button class="btn-ghost" type="button" id="check">核对结算单</button></header>
+                <dl class="roll-lines" id="funds"></dl>
+                <p class="roll-muted roll-risk-note" id="fund-note"></p>
+                <details class="roll-stress">
+                  <summary>指数下跌情景</summary>
+                  <div class="roll-segments" role="group" aria-label="指数下跌幅度">
+                    <button type="button" class="btn-paper" data-stress="3" aria-pressed="false">3%</button>
+                    <button type="button" class="btn-paper" data-stress="5" aria-pressed="true">5%</button>
+                    <button type="button" class="btn-paper" data-stress="10" aria-pressed="false">10%</button>
+                  </div>
+                  <p class="roll-muted" id="stress-result" data-priv></p>
+                </details>
+              </section>
+            </div>
+
+            <section class="roll-holdings" aria-labelledby="position-heading">
+              <header class="roll-row roll-section-head"><h2 id="position-heading">贴水持仓</h2><span class="roll-muted" id="position-note"></span></header>
+              <table class="ledger-table m-cards">
+                <thead><tr><th scope="col">合约</th><th scope="col" class="num">多头手数</th><th scope="col" class="num">收盘 / 结算</th><th scope="col" class="num">收盘贴水</th><th scope="col" class="num">名义敞口</th><th scope="col" class="num">最后交易日</th></tr></thead>
+                <tbody id="positions"></tbody>
+              </table>
+            </section>
+          </div>
+        </section>
+
+        <section id="history" role="tabpanel" aria-labelledby="tab-history" hidden>
+          <div class="roll-history-note roll-row">
+            <div><h2>结算单核对</h2><p id="reconciliation" class="roll-muted" data-priv></p></div>
+            <button class="btn-paper" type="button" id="history-check">核对结算单</button>
+          </div>
+          <div class="roll-row roll-section-head"><h2>成交记录</h2><p class="roll-muted" id="opening"></p></div>
+          <table class="ledger-table m-cards">
+            <thead><tr><th scope="col">交易日</th><th scope="col">事项</th><th scope="col" class="num">手数</th><th scope="col" class="num">实际均价</th><th scope="col" class="num">手续费</th></tr></thead>
+            <tbody id="events"></tbody>
+          </table>
+        </section>
+      </div>
     </div>
+
+    <section id="editor" class="roll-editor" aria-labelledby="editor-title" hidden>
+      <form id="editor-form" class="bracket-card retire-settings-form" autocomplete="off" novalidate>
+        <h2 id="editor-title" tabindex="-1"></h2>
+        <p id="editor-error" class="retire-problems" role="alert" hidden></p>
+        <div id="editor-fields"></div>
+        <div class="retire-form-actions"><button type="button" class="btn-ghost" id="cancel">返回账本</button><button class="btn-ink" type="submit" id="save">保存</button></div>
+      </form>
+    </section>
   </main>
-  <dialog class="paper-card" id="editor" aria-labelledby="editor-title">
-    <form id="editor-form" autocomplete="off">
-      <div class="row"><h2 id="editor-title"></h2></div>
-      <div class="form-grid" id="editor-fields"></div>
-      <p id="editor-error" class="status note" role="alert" hidden></p>
-      <div class="actions"><button type="button" class="btn-paper" id="cancel">取消</button><button class="btn-ink" type="submit" id="save">保存</button></div>
-    </form>
-  </dialog>
+
+  <footer class="roll-wrap roll-footer" id="preview-options">
+    <details>
+      <summary>预览设置 · 合成数据</summary>
+      <div class="roll-preview-controls">
+        <div><label class="field-label" for="fixture">行情状态</label>
+          <select id="fixture" class="field-input" data-lsel><option value="ready">完整行情</option><option value="waiting">结算价待发布</option><option value="no-index">缺少指数行情</option><option value="stale">资金快照过期</option></select>
+        </div>
+        <button class="btn-paper" type="button" id="blank-example">试用新建账本</button>
+      </div>
+    </details>
+  </footer>
+  <script src="../../src/main/resources/static/js/lens-select.js"></script>
   <script src="futures-roll.js"></script>
 </body>
 </html>
