@@ -49,7 +49,7 @@ html:has(.roll-preview) { scrollbar-gutter: stable; }
 .roll-lines dd { text-align: right; }
 .roll-lines > .roll-line-main dt { font-weight: 600; }
 .roll-side { padding-left: 24px; border-left: 1px solid var(--rule); }
-.roll-memo { border-left: 3px solid var(--brass); padding: 12px 16px; background: var(--card-soft); }
+.roll-memo { border-left: 3px solid var(--brass); margin-block: 12px 16px; padding: 12px 16px; background: var(--card-soft); }
 .roll-memo .pill { margin: 0 0 4px; }
 .roll-preview .pill[class] { font-size: calc(12px * var(--fs-scale, 1)); }
 .roll-preview .pill-brass { color: var(--brass-text); }
@@ -58,11 +58,19 @@ html:has(.roll-preview) { scrollbar-gutter: stable; }
 .roll-leg > div { min-width: 0; }
 .roll-leg .roll-muted { margin-top: 4px; }
 .roll-leg .font-mono { overflow-wrap: anywhere; }
-.roll-risk { margin-top: 24px; }
 .roll-stress { margin-top: 8px; }
-.roll-stress summary, .roll-footer summary { cursor: pointer; color: var(--brass-text); font-size: calc(13px * var(--fs-scale, 1)); padding-block: 8px; }
+.roll-stress summary, .roll-footer summary, .roll-position summary { cursor: pointer; color: var(--brass-text); font-size: calc(13px * var(--fs-scale, 1)); padding-block: 8px; }
 .roll-stress .roll-muted { margin-top: 8px; }
-.roll-holdings { grid-column: 1 / -1; }
+.roll-holdings { margin-top: 24px; }
+.roll-position { border-top: 1px solid var(--rule); padding: 12px 0 4px; }
+.roll-position:last-child { border-bottom: 1px solid var(--rule); }
+.roll-position-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, .7fr) auto; align-items: center; gap: 6px 20px; }
+.roll-position-summary > div { min-width: 0; overflow-wrap: anywhere; }
+.roll-position-identity strong { font-size: calc(23px * var(--fs-scale, 1)); margin-right: 4px; }
+.roll-contracts { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: calc(16px * var(--fs-scale, 1)); }
+.roll-contracts strong { font-weight: 600; }
+.roll-position-pnl { text-align: right; }
+.roll-position-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .roll-preview .ledger-table { border-top: 1px solid var(--rule); width: 100%; }
 .roll-preview .ledger-table thead th, .roll-preview .ledger-table tbody td { font-size: calc(13px * var(--fs-scale, 1)); }
 .roll-preview .ledger-table :is(th, td):first-child { padding-left: 0; }
@@ -71,6 +79,7 @@ html:has(.roll-preview) { scrollbar-gutter: stable; }
 .roll-history-note p { margin-top: 4px; }
 .roll-editor { max-width: 760px; margin-top: 24px; }
 .roll-editor #editor-title { margin-bottom: 20px; }
+.roll-preview #editor-position { margin: -12px 0 16px; }
 .roll-preview .roll-editor .retire-problems { margin: 0 0 16px; }
 .roll-editor .field-label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
 .roll-editor .field-label .roll-unit { color: var(--ink-subtle); }
@@ -110,6 +119,13 @@ html.privacy .roll-preview [data-priv] { filter: blur(7px); user-select: none; }
   .roll-earn-value { font-size: calc(27px * var(--fs-scale, 1)); }
   .roll-columns { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 20px; }
   .roll-side { padding: 0; border: 0; }
+  .roll-holdings { margin-top: 20px; }
+  .roll-position-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; }
+  .roll-position-identity { grid-column: 1; }
+  .roll-position-current { grid-column: 1; grid-row: 2; }
+  .roll-position-pnl { grid-column: 2; grid-row: 1; }
+  .roll-position-actions { grid-column: 2; grid-row: 2; gap: 4px; flex-wrap: wrap; }
+  .roll-position-actions :is(.btn-paper, .btn-ghost) { padding-inline: 8px; }
   .roll-editor .retire-settings-form { padding: 16px; }
   .roll-preview .ledger-table.m-cards td[data-label] { white-space: normal; overflow-wrap: anywhere; }
   .roll-preview .ledger-table.m-cards td[data-label]::before { display: block; font-size: calc(12px * var(--fs-scale, 1)); letter-spacing: 0; }

@@ -28,15 +28,14 @@
         <h1 id="page-title" tabindex="-1">股指期货账户</h1>
         <p class="roll-muted" id="account-meta">人民币 · CNY</p>
       </div>
-      <button type="button" class="btn-ink" id="move">记成交</button>
+      <button type="button" class="btn-ink" id="start"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke-linecap="round" stroke-width="1.5"/></svg>开仓一个滚贴水</button>
     </header>
     <p id="feedback" class="roll-feedback" role="status" hidden></p>
 
     <div id="workspace">
       <section id="empty" class="bracket-card roll-empty" hidden>
-        <h2>还未建立滚动记录</h2>
-        <p class="roll-muted">接入已有持仓，或从第一笔成交开始。</p>
-        <button type="button" class="btn-ink" id="start">开始一轮滚动</button>
+        <h2>暂无滚贴水持仓</h2>
+        <p class="roll-muted">可接入已有持仓，或从首笔实际成交开始。</p>
       </section>
 
       <div id="book">
@@ -54,10 +53,15 @@
             <dl class="roll-balances" id="balance-metrics"></dl>
           </div>
 
+          <section class="roll-holdings" aria-labelledby="position-heading">
+            <header class="roll-row roll-section-head"><h2 id="position-heading">当前滚贴水持仓</h2><span class="roll-muted" id="position-note" data-priv></span></header>
+            <div id="positions"></div>
+          </section>
+
           <div class="roll-columns">
             <section class="roll-earnings" aria-labelledby="earn-heading">
               <header class="roll-row roll-section-head">
-                <h2 id="earn-heading">策略收益</h2>
+                <h2 id="earn-heading">滚贴水合计收益</h2>
                 <div class="roll-segments" role="group" aria-label="收益口径">
                   <button type="button" class="btn-paper" data-mode="settle" aria-pressed="true">日终结算</button>
                   <button type="button" class="btn-paper" data-mode="close" aria-pressed="false">收盘估算</button>
@@ -84,12 +88,6 @@
             </section>
 
             <div class="roll-side">
-              <section class="roll-memo" aria-labelledby="next-heading">
-                <header class="roll-row roll-section-head"><h2 id="next-heading">下一期换月</h2><button class="btn-ghost" type="button" id="schedule">设置下一期</button></header>
-                <p id="roll-status" class="pill pill-brass"></p>
-                <p id="roll-state" class="roll-muted" aria-live="polite"></p>
-                <div id="legs"></div>
-              </section>
               <section class="roll-risk" aria-labelledby="cash-heading">
                 <header class="roll-row roll-section-head"><h2 id="cash-heading">资金与风险</h2><button class="btn-ghost" type="button" id="check">核对结算单</button></header>
                 <dl class="roll-lines" id="funds"></dl>
@@ -106,13 +104,6 @@
               </section>
             </div>
 
-            <section class="roll-holdings" aria-labelledby="position-heading">
-              <header class="roll-row roll-section-head"><h2 id="position-heading">贴水持仓</h2><span class="roll-muted" id="position-note"></span></header>
-              <table class="ledger-table m-cards">
-                <thead><tr><th scope="col">合约</th><th scope="col" class="num">多头手数</th><th scope="col" class="num">收盘 / 结算</th><th scope="col" class="num">收盘贴水</th><th scope="col" class="num">名义敞口</th><th scope="col" class="num">最后交易日</th></tr></thead>
-                <tbody id="positions"></tbody>
-              </table>
-            </section>
           </div>
         </section>
 
@@ -121,9 +112,9 @@
             <div><h2>结算单核对</h2><p id="reconciliation" class="roll-muted" data-priv></p></div>
             <button class="btn-paper" type="button" id="history-check">核对结算单</button>
           </div>
-          <div class="roll-row roll-section-head"><h2>成交记录</h2><p class="roll-muted" id="opening"></p></div>
+          <div class="roll-row roll-section-head"><h2>成交记录</h2></div>
           <table class="ledger-table m-cards">
-            <thead><tr><th scope="col">交易日</th><th scope="col">事项</th><th scope="col" class="num">手数</th><th scope="col" class="num">实际均价</th><th scope="col" class="num">手续费</th></tr></thead>
+            <thead><tr><th scope="col">交易日</th><th scope="col">所属仓位</th><th scope="col">事项</th><th scope="col" class="num">手数</th><th scope="col" class="num">实际均价</th><th scope="col" class="num">手续费</th></tr></thead>
             <tbody id="events"></tbody>
           </table>
         </section>
@@ -133,6 +124,7 @@
     <section id="editor" class="roll-editor" aria-labelledby="editor-title" hidden>
       <form id="editor-form" class="bracket-card retire-settings-form" autocomplete="off" novalidate>
         <h2 id="editor-title" tabindex="-1"></h2>
+        <p class="roll-muted" id="editor-position" data-priv hidden></p>
         <p id="editor-error" class="retire-problems" role="alert" hidden></p>
         <div id="editor-fields"></div>
         <div class="retire-form-actions"><button type="button" class="btn-ghost" id="cancel">返回账本</button><button class="btn-ink" type="submit" id="save">保存</button></div>
