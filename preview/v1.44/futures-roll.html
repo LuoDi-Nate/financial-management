@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>家庭账房 · 滚贴水计划</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../../src/main/resources/static/css/style.css">
+  <style>
+    * { box-sizing:border-box; letter-spacing:0; }
+    [hidden] { display:none!important; }
+    :focus-visible { outline:2px solid var(--forest); outline-offset:3px; }
+    body,h1,h2,p,dd { margin:0; }
+    body { line-height:1.6; }
+    .wrap { max-width:1040px; margin:auto; padding-inline:24px; position:relative; }
+    .masthead { border-top:3px solid var(--ink); border-bottom:1px solid var(--rule); }
+    .masthead .wrap,.row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px 18px; }
+    .masthead .wrap { padding-block:10px; }
+    .brand,h1,h2 { font-family:"Fraunces","Noto Serif SC",serif; font-weight:600; }
+    .brand { font-size:22px; }
+    main { padding-block:22px 56px; }
+    h1 { font-size:30px; }
+    h2 { font-size:20px; }
+    .muted { color:var(--ink-soft); font-size:13px; }
+    .mono { font-family:"JetBrains Mono","Noto Sans SC",monospace; font-variant-numeric:tabular-nums; }
+    .preview-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; }
+    .preview-controls label { display:flex; align-items:center; gap:6px; }
+    .preview-controls label > span { white-space:nowrap; }
+    .title-row { margin-top:4px; }
+    .tabs { display:flex; gap:14px; border-bottom:1px solid var(--rule); margin-top:14px; }
+    .tab,.segment { font:inherit; color:var(--ink-soft); background:transparent; cursor:pointer; }
+    .tab { border:0; border-bottom:2px solid transparent; padding:9px 4px; }
+    .tab[aria-pressed=true] { color:var(--forest); border-color:var(--forest); font-weight:650; }
+    .band { border-bottom:1px solid var(--rule); padding-block:18px; }
+    .notice { border-inline-start:3px solid var(--brass-deep); padding:10px 13px; margin-top:14px; background:var(--card); }
+    .notice p + p { margin-top:4px; }
+    .status { color:var(--rust); font-weight:650; font-size:14px; }
+    .metrics,.dials,.form-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 20px; }
+    .metrics,.dials { margin:10px 0; }
+    .metrics div,.dials div { padding-block:8px; border-block-end:1px solid var(--rule-soft); min-width:0; }
+    .metrics dt,.dials dt { color:var(--ink-soft); font-size:13px; }
+    .metrics dd { color:var(--ink); font-size:22px; font-weight:600; overflow-wrap:anywhere; }
+    .dials dd { font-size:17px; font-weight:600; overflow-wrap:anywhere; }
+    .metrics small { display:block; color:var(--ink-soft); font-size:12px; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th,td { border-bottom:1px solid var(--rule-soft); padding:8px 6px; text-align:right; }
+    th:first-child, td:first-child { padding-inline-start:0; text-align:left; }
+    th { color:var(--ink-soft); font-weight:500; }
+    .table-note { margin-top:9px; }
+    .quiet { font:inherit; color:var(--forest); background:none; border:0; padding:0 2px; min-height:30px; cursor:pointer; text-decoration:underline; }
+    .actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; margin-top:12px; }
+    .segmented { display:inline-flex; border:1px solid var(--rule); border-radius:5px; }
+    .segment { border:0; border-inline-end:1px solid var(--rule); min-width:44px; min-height:34px; padding:4px 7px; }
+    .segment:last-child { border:0; }
+    .segment[aria-pressed=true] { background:var(--forest); color:#fff; }
+    .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin-block:14px; max-width:690px; }
+    .form-grid label { display:grid; gap:3px; }
+    .form-grid input,.form-grid select { width:100%; }
+    .bars { margin:12px 0; }
+    .bars div { display:grid; grid-template-columns:110px minmax(0,1fr) 88px; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--rule-soft); }
+    .bar { display:block; width:var(--size); height:7px; border-radius:2px; background:var(--forest); }
+    .bar.loss { background:var(--rust); }
+    .bars dd { text-align:right; }
+    #roll-log { margin-top:10px; }
+    #roll-dialog { width:min(460px,calc(100% - 28px)); color:var(--ink); }
+    #roll-dialog::backdrop { background:#171b1b6b; }
+    .priv-on [data-private] { visibility:hidden; }
+    .priv-on #settings .private-settings { display:none; }
+    @media(max-width:590px) {
+      .wrap { padding-inline:14px; }
+      h1 { font-size:25px; }
+      .metrics,.dials { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .metrics dd { font-size:19px; }
+      #quotes thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      #quotes, #quotes tbody { display:block; }
+      #quotes tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px; padding:9px 0; border-bottom:1px solid var(--rule); }
+      #quotes td { text-align:left; border:0; padding:1px 0; }
+      #quotes td:first-child { grid-column:1/-1; }
+      #quotes td:not(:first-child)::before { content:attr(data-label); display:block; color:var(--ink-soft); font-size:12px; }
+      .bars div { grid-template-columns:72px minmax(0,1fr) 75px; gap:5px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <span class="brand">家庭账房</span>
+      <div class="preview-controls muted">
+        <label><span>示例</span><select id="fixture" class="field-input" aria-label="示例状态"><option value="normal">到期待核对</option><option value="low">资金低于预警线</option><option value="stale">数据停更</option><option value="partial">换月未完成</option></select></label>
+        <label><input type="checkbox" id="privacy"> 隐私</label>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <p class="muted">账户 / 期货账户</p>
+    <div class="row title-row"><h1>滚贴水计划</h1><span class="muted" id="plan-label">中证1000 · 后续月 · 目标 1 手</span></div>
+    <nav class="tabs" aria-label="滚贴水计划视图">
+      <button class="tab" type="button" data-tab="watch" aria-controls="watch" aria-pressed="true">监控</button>
+      <button class="tab" type="button" data-tab="review" aria-controls="review" aria-pressed="false">月度复盘</button>
+      <button class="tab" type="button" data-tab="settings" aria-controls="settings" aria-pressed="false">调整计划</button>
+    </nav>
+    <section id="watch" aria-label="监控">
+      <aside class="notice" aria-live="polite">
+        <p class="status" id="primary-status">离最后交易日还有 3 个交易日</p>
+        <p id="position-status">持有 IM2612 多头 1 手，最后交易日 12 月 18 日。</p>
+        <p class="muted" id="target-status">关注 IM2701 · 待核对换月</p>
+      </aside>
+      <section class="band" aria-labelledby="risk-title">
+        <div class="row"><h2 id="risk-title">账户资金</h2><span class="muted" id="fund-source">券商快照 · 12 月 15 日 15:18</span></div>
+        <dl class="metrics">
+          <div><dt>名义敞口</dt><dd class="mono" id="notional" data-private></dd><small id="leverage" data-private></small></div>
+          <div><dt>账户权益</dt><dd class="mono" id="equity" data-private></dd></div>
+          <div><dt>已用保证金</dt><dd class="mono" id="margin" data-private></dd></div>
+          <div><dt>可用资金</dt><dd class="mono" id="available" data-private></dd><small id="floor-line" data-private></small></div>
+        </dl>
+        <div class="row"><strong>指数下跌情景</strong><div class="segmented" role="group" aria-label="指数下跌幅度">
+          <button class="segment" type="button" data-shock="3" aria-pressed="false">−3%</button>
+          <button class="segment" type="button" data-shock="5" aria-pressed="true">−5%</button>
+          <button class="segment" type="button" data-shock="10" aria-pressed="false">−10%</button>
+        </div></div>
+        <p class="table-note" id="stress" aria-live="polite" data-private></p>
+        <p class="muted">按指数点位变化估算，假定基差和保证金要求不变。</p>
+      </section>
+      <section class="band" aria-labelledby="quotes-title">
+        <div class="row"><h2 id="quotes-title">换月候选</h2><span class="muted" id="quote-source">12 月 15 日收盘 · 中证1000 6,000 点</span></div>
+        <table id="quotes">
+          <thead><tr><th scope="col">合约</th><th scope="col">收盘</th><th scope="col">贴水</th><th scope="col">剩余交易日</th><th scope="col">当日成交量</th><th scope="col">旧价减新价</th><th scope="col">关注</th></tr></thead>
+          <tbody id="quote-rows"></tbody>
+        </table>
+        <p class="muted table-note" id="spread-note">旧价减新价为报价差，实际盈亏随持仓价格变化体现。</p>
+        <div class="actions"><button type="button" class="btn-paper text-xs" id="confirm-roll">核对换月</button><output class="muted" id="watch-result" aria-live="polite"></output></div>
+      </section>
+    </section>
+    <section id="review" aria-label="月度复盘" hidden>
+      <section class="band" aria-labelledby="review-title">
+        <div class="row"><h2 id="review-title">2026 年 12 月 · 盈亏归因</h2><span class="muted">示例 · 已配对 8 个区间</span></div>
+        <dl class="bars">
+          <div><dt>指数贡献</dt><span class="bar" style="--size:75%" aria-hidden="true" data-private></span><dd class="mono num-pos" data-private>+¥9,000</dd></div>
+          <div><dt>基差贡献</dt><span class="bar loss" style="--size:13%" aria-hidden="true" data-private></span><dd class="mono num-neg" data-private>−¥1,600</dd></div>
+          <div><dt>期货毛盈亏</dt><span class="bar" style="--size:62%" aria-hidden="true" data-private></span><dd class="mono" data-private>+¥7,400</dd></div>
+          <div><dt>费用已确认</dt><span class="bar loss" style="--size:4%" aria-hidden="true" data-private></span><dd class="mono num-neg" data-private>−¥400</dd></div>
+        </dl>
+        <div class="row"><strong>覆盖区间净额</strong><strong class="mono" data-private>+¥7,000</strong></div>
+        <p class="muted table-note">缺行情或跨换月的区间单独列为缺口。全账户收益以月度账户报表为准。</p>
+      </section>
+      <section class="band" aria-labelledby="log-title">
+        <h2 id="log-title">换月记录</h2>
+        <p class="muted" id="roll-log" aria-live="polite">暂无已核对的换月。</p>
+      </section>
+    </section>
+    <section id="settings" class="band" aria-labelledby="settings-title" hidden>
+      <h2 id="settings-title">计划设置</h2>
+      <form id="plan-form">
+        <div class="form-grid">
+          <label class="field-label">指数品种 <input class="field-input" value="IM · 中证1000" readonly></label>
+          <label class="field-label">候选范围 <select class="field-input" id="cycle"><option value="all">后续月</option><option value="quarter">季月</option></select></label>
+          <label class="field-label private-settings">目标手数 <input class="field-input field-input-num" id="lots" type="number" min="1" step="1" value="1" required></label>
+          <label class="field-label">提前提示（交易日） <input class="field-input field-input-num" id="days" type="number" min="1" max="20" step="1" value="5" required></label>
+          <label class="field-label private-settings">可用资金预警线（元） <input class="field-input field-input-num" id="floor" type="number" min="0" step="1000" value="60000" required></label>
+          <label class="field-label">计划状态 <select class="field-input" id="plan-state"><option value="active">监控中</option><option value="paused">已暂停</option></select></label>
+        </div>
+        <label><input type="checkbox" id="subscribe"> 通过现有渠道接收到期及低资金提醒</label>
+        <div class="actions"><button class="btn-ink" type="submit">保存计划</button><output class="muted" id="save-status" aria-live="polite"></output></div>
+      </form>
+    </section>
+  </main>
+  <dialog id="roll-dialog" class="paper-card" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title">确认已完成换月</h2>
+      <p id="confirm-detail" class="table-note" data-private></p>
+      <label class="actions"><input type="checkbox" id="checked-roll" required> 已在券商核对旧仓清零、新仓到位</label>
+      <div class="actions"><button class="btn-paper text-xs" value="cancel" formnovalidate>取消</button><button class="btn-ink text-xs" value="confirm">记录核对结果</button></div>
+    </form>
+  </dialog>
+  <script>
+    const byId = id => document.getElementById(id);
+    const grouped = new Intl.NumberFormat('zh-CN');
+    const money = amount => `${amount < 0 ? '−' : ''}¥${grouped.format(Math.abs(amount))}`;
+    const plans = { cycle:'all', lots:1, days:5, floor:60000, active:true };
+    const contracts = [
+      { id:'IM2612', price:5880, days:3, volume:43210 },
+      { id:'IM2701', price:5850, days:23, volume:19200 },
+      { id:'IM2703', price:5760, days:63, volume:6250, quarter:true }
+    ];
+    const dialogs = byId('roll-dialog');
+    let focusContract = 'IM2701';
+    let lastRoll = null;
+    let downside = 5;
+
+    function render() {
+      const scenario = byId('fixture').value;
+      const stale = scenario === 'stale';
+      const partial = scenario === 'partial';
+      const available = scenario === 'low' ? 42000 : 84000;
+      const currentId = lastRoll?.to ?? 'IM2612';
+      const current = contracts.find(contract => contract.id === currentId);
+      const totalLots = partial ? 2 : (lastRoll?.lots ?? 1);
+      const free = partial ? 22000 : available;
+      const low = free < plans.floor;
+      const hideLots = byId('privacy').checked;
+      let message = plans.days >= 3 ? '离最后交易日还有 3 个交易日' : '监控中 · 距到期 3 个交易日';
+      if (lastRoll) message = '本次换月已核对';
+      if (low) message = '可用资金低于预警线';
+      if (partial) message = '新旧合约同时持有 · 待核对';
+      if (stale) message = '行情和资金快照已过期';
+      if (!plans.active) message = '计划已暂停';
+      byId('primary-status').textContent = message;
+      byId('plan-label').textContent = `中证1000 · ${plans.cycle === 'quarter' ? '季月' : '后续月'}${hideLots ? '' : ` · 目标 ${plans.lots} 手`}`;
+      const held = partial ? `IM2612 与 IM2701${hideLots ? '' : ' 各 1 手'}` : `${currentId} 多头${hideLots ? '' : ` ${totalLots} 手`}`;
+      const showCountdown = !lastRoll && (partial || low || stale || !plans.active);
+      byId('position-status').textContent = `现持 ${held}${lastRoll ? '' : '，最后交易日 12 月 18 日'}${showCountdown ? '（还剩 3 个交易日）' : ''}。`;
+      const riskNote = partial && low ? ' · 可用资金低于预警线' : '';
+      const lotsNote = !hideLots && !partial && totalLots !== plans.lots ? ' · 实际手数偏离计划' : '';
+      byId('target-status').textContent = lastRoll ? '核对来源 · 人工确认' : `关注 ${focusContract} · 待核对换月${riskNote}${lotsNote}`;
+      byId('confirm-roll').disabled = stale || partial || Boolean(lastRoll) || !plans.active;
+      byId('fund-source').textContent = stale ? '资金快照已过期 · 12 月 11 日' : '券商快照 · 12 月 15 日 15:18';
+      const nominal = partial ? (5880 + 5850) * 200 : current.price * 200 * totalLots;
+      byId('notional').textContent = stale ? '—' : money(nominal);
+      byId('leverage').textContent = stale ? '' : `名义杠杆 ${(nominal / 420000).toFixed(2)}×`;
+      byId('equity').textContent = stale ? '—' : money(420000);
+      byId('margin').textContent = stale ? '—' : money(partial ? 336000 : 188000);
+      byId('available').textContent = stale ? '—' : money(free);
+      byId('available').style.color = !stale && low ? 'var(--rust)' : '';
+      byId('floor-line').textContent = `预警线 ${money(plans.floor)}`;
+      const loss = 6000 * downside / 100 * 200 * totalLots;
+      byId('stress').textContent = stale ? '等待新的行情与资金快照。' : `估计亏损 ${money(loss)} · 情景下可用资金 ${money(free - loss)}`;
+      byId('quote-source').textContent = stale ? '12 月 15 日收盘价缺失，等待更新' : '12 月 15 日收盘 · 中证1000 6,000 点';
+      const visibleContracts = contracts.filter(c => c.id === currentId || (c.days > current.days && (c.quarter || plans.cycle === 'all')));
+      byId('quote-rows').replaceChildren(...visibleContracts.map(c => {
+        const row = document.createElement('tr');
+        const discount = 6000 - c.price;
+        const labels = ['合约', '收盘', '贴水', '剩余交易日', '当日成交量', '旧价减新价'];
+        const values = [c.id, c.price.toFixed(1), `${discount} 点 / ${(discount / 60).toFixed(2)}%`, c.days, grouped.format(c.volume), c.id === currentId ? '—' : `${current.price - c.price} 点`];
+        values.forEach((value, i) => {
+          const cell = row.insertCell();
+          cell.dataset.label = labels[i];
+          cell.className = 'mono';
+          cell.textContent = stale && i !== 0 && i !== 3 ? '—' : value;
+        });
+        const action = row.insertCell();
+        action.dataset.label = '关注';
+        if (c.id === currentId) action.textContent = '当前';
+        else if (c.id === focusContract) action.textContent = '已关注';
+        else {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'quiet';
+          button.textContent = '选为关注';
+          button.setAttribute('aria-label', `关注 ${c.id}`);
+          button.addEventListener('click', () => { focusContract = c.id; render(); });
+          action.append(button);
+        }
+        return row;
+      }));
+    }
+
+    document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
+      document.querySelectorAll('[data-tab]').forEach(tab => {
+        const active = tab === button;
+        byId(tab.dataset.tab).hidden = !active;
+        tab.setAttribute('aria-pressed', active);
+      });
+    }));
+    document.querySelectorAll('[data-shock]').forEach(button => button.addEventListener('click', () => {
+      downside = Number(button.dataset.shock);
+      document.querySelectorAll('[data-shock]').forEach(segment => segment.setAttribute('aria-pressed', segment === button));
+      render();
+    }));
+    byId('fixture').addEventListener('change', () => {
+      lastRoll = null;
+      focusContract = plans.cycle === 'quarter' ? 'IM2703' : 'IM2701';
+      byId('roll-log').textContent = '暂无已核对的换月。';
+      byId('watch-result').textContent = '';
+      render();
+    });
+    byId('privacy').addEventListener('change', event => {
+      document.body.classList.toggle('priv-on', event.target.checked);
+      render();
+    });
+    byId('plan-form').addEventListener('submit', event => {
+      event.preventDefault();
+      Object.assign(plans, { cycle:byId('cycle').value, lots:byId('lots').valueAsNumber, days:byId('days').valueAsNumber,
+        floor:byId('floor').valueAsNumber, active:byId('plan-state').value === 'active' });
+      if (plans.cycle === 'quarter') focusContract = 'IM2703';
+      byId('save-status').textContent = plans.active ? '示例计划已保存。' : '示例计划已暂停。';
+      render();
+    });
+    byId('confirm-roll').addEventListener('click', () => {
+      byId('checked-roll').checked = false;
+      byId('confirm-detail').textContent = `IM2612 → ${focusContract} · 目标 ${plans.lots} 手`;
+      dialogs.returnValue = '';
+      dialogs.showModal();
+    });
+    dialogs.addEventListener('close', () => {
+      if (dialogs.returnValue !== 'confirm') return;
+      lastRoll = { to:focusContract, lots:plans.lots };
+      byId('roll-log').textContent = `12 月 15 日 · IM2612 → ${lastRoll.to} · ${lastRoll.lots} 手 · 人工核对`;
+      byId('watch-result').textContent = '已记入换月记录。';
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>
