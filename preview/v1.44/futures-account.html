@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>期货账户 · 家庭账房</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../../src/main/resources/static/css/style.css">
+  <link rel="stylesheet" href="../../src/main/resources/static/css/retirement.css">
+  <link rel="stylesheet" href="futures-roll.css">
+  <style>
+    .account-preview-section { margin-top: 24px; }
+    .account-preview-section form { margin-top: 20px; }
+    .account-preview-section .field-input, .account-preview-section .lsel-btn { min-height: 44px; }
+    .account-preview-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding-block: 12px; border-bottom: 1px solid var(--rule-soft); }
+    .account-preview-row:first-child { border-top: 1px solid var(--rule); }
+    .account-preview-row .btn-ghost { max-width: 100%; justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    .account-preview-filter { display: flex; gap: 8px; margin-block: 20px 12px; }
+    .account-preview-filter button { cursor: pointer; }
+    .account-preview-filter [aria-pressed="true"] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+    .account-preview-section .roll-muted + .roll-muted { margin-top: 4px; }
+    .account-preview-section .roll-memo { margin-top: 16px; }
+    .account-preview-section .retire-form-actions { margin-top: 16px; }
+    .account-preview-section .roll-lines { margin-block: 8px 20px; }
+    #detail-title, #entry-account { overflow-wrap: anywhere; }
+    .account-preview-footer { padding-block: 16px; border-top: 1px solid var(--rule); }
+  </style>
+</head>
+<body class="roll-preview">
+  <header class="roll-top">
+    <div class="roll-wrap roll-row"><div class="roll-brand"><span class="font-display">家庭账房</span><span class="roll-muted">账户</span></div></div>
+  </header>
+  <main class="roll-wrap">
+    <div class="retire-breadcrumb" aria-label="当前位置"><button type="button" class="btn-ghost" data-show="directory">账户</button><span aria-hidden="true">/</span><span id="location-label">账户簿</span></div>
+    <p id="account-feedback" class="roll-feedback" role="status" hidden></p>
+
+    <section id="directory" class="account-preview-section" aria-labelledby="directory-title">
+      <header class="roll-heading">
+        <h1 id="directory-title" tabindex="-1">账户簿</h1>
+        <button class="btn-ink" type="button" id="add-account">添加账户</button>
+      </header>
+      <div class="account-preview-filter" role="group" aria-label="账户类型筛选">
+        <button class="pill" type="button" data-filter="all" aria-pressed="true">全部</button>
+        <button class="pill" type="button" data-filter="futures" aria-pressed="false">期货</button>
+      </div>
+      <div id="account-rows"></div>
+      <p id="account-empty" class="roll-muted" hidden>暂无期货账户</p>
+    </section>
+
+    <section id="account-form" class="account-preview-section roll-editor" aria-labelledby="form-title" hidden>
+      <h1 id="form-title" tabindex="-1">添加账户</h1>
+      <form id="profile-form" class="paper-card retire-settings-form">
+        <div class="retire-form-grid">
+          <div><label class="field-label" for="account-name">显示名</label><input class="field-input" id="account-name" maxlength="60" required></div>
+          <div><label class="field-label" for="account-type">类型</label>
+            <select class="field-input" id="account-type" data-lsel>
+              <option value="other">其他</option><option value="stock">股票</option><option value="futures">期货</option>
+            </select>
+          </div>
+          <div><label class="field-label" for="account-currency">币种</label><input id="account-currency" class="field-input" value="人民币 (CNY)" readonly></div>
+          <div><label class="field-label" for="account-owner">主理人</label>
+            <select class="field-input" id="account-owner" data-lsel><option>共同</option><option>本人</option></select>
+          </div>
+        </div>
+        <div class="roll-memo" id="type-change" hidden>
+          <p id="type-change-note"></p>
+          <p class="roll-muted" id="type-change-detail"></p>
+        </div>
+        <div class="retire-form-actions"><button type="button" class="btn-ghost" id="cancel-account">取消</button><button type="submit" class="btn-ink" id="save-account">保存账户</button></div>
+      </form>
+    </section>
+
+    <section id="account-detail" class="account-preview-section" aria-labelledby="detail-title" hidden>
+      <header class="roll-heading">
+        <div><h1 id="detail-title" tabindex="-1"></h1><span class="pill pill-ink" id="detail-type"></span> <span class="roll-muted">人民币 · CNY</span></div>
+        <button type="button" class="btn-paper" id="edit-profile">编辑账户</button>
+      </header>
+      <section class="paper-card roll-balance" aria-label="账户余额">
+        <div class="roll-balance-primary"><p class="kpi-eyebrow">当前本期余额</p><p class="kpi-value tnum" id="detail-amount"></p></div>
+        <dl class="roll-balances" id="detail-funds" hidden>
+          <div><dt>占用保证金</dt><dd class="font-mono tnum">¥240,000</dd></div>
+          <div><dt>参考可用资金</dt><dd class="font-mono tnum">¥460,000</dd></div>
+        </dl>
+        <div class="roll-cash-actions">
+          <button type="button" class="btn-ink" data-show="entry">本期填报</button>
+          <a class="btn-paper" id="roll-book-link" href="futures-roll.html?view=empty">滚贴水账本</a>
+        </div>
+      </section>
+      <section id="detail-history" class="account-preview-section" aria-labelledby="history-title" hidden>
+        <h2 id="history-title">账本记录</h2>
+        <dl class="roll-lines">
+          <div><dt>上期末余额</dt><dd class="font-mono tnum">¥680,000</dd></div>
+          <div><dt>本期转入</dt><dd class="font-mono tnum">¥20,000</dd></div>
+          <div><dt>当前滚贴水持仓</dt><dd>IC · 隔季滚 · 1 手</dd></div>
+        </dl>
+      </section>
+    </section>
+
+    <section id="entry" class="account-preview-section roll-editor" aria-labelledby="entry-title" hidden>
+      <h1 id="entry-title" tabindex="-1">本期填报</h1>
+      <form id="preview-balance-form" class="paper-card retire-settings-form">
+        <div class="roll-row"><h2 id="entry-account"></h2><span class="pill pill-ink" id="entry-type"></span></div>
+        <p class="roll-muted" id="entry-note"></p>
+        <label class="field-label" for="entry-balance">本期末余额（元）</label>
+        <input type="number" id="entry-balance" step="0.01" class="field-input field-input-num" required>
+        <div class="retire-form-actions"><button type="button" class="btn-ghost" data-show="account-detail">返回账户</button><button type="submit" class="btn-ink">确认填报</button></div>
+      </form>
+    </section>
+  </main>
+  <footer class="roll-wrap account-preview-footer roll-muted">交互预览 · 合成数据</footer>
+  <script src="../../src/main/resources/static/js/lens-select.js"></script>
+  <script src="futures-account.js"></script>
+</body>
+</html>
