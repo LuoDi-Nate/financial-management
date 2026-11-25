@@ -4,9 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>家庭账房 · 滚贴水账本</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;500;600&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Noto+Serif+SC:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,400;500&amp;display=swap">
   <link rel="stylesheet" href="../assets/style.css">
   <link rel="stylesheet" href="../../src/main/resources/static/css/style.css">
   <link rel="stylesheet" href="../../src/main/resources/static/css/retirement.css">
@@ -33,6 +30,19 @@
     <p id="feedback" class="roll-feedback" role="status" hidden></p>
 
     <div id="workspace">
+      <section class="paper-card roll-balance" aria-label="账户资金摘要" id="account-balance">
+        <div class="roll-balance-primary">
+          <p class="kpi-eyebrow" id="equity-label">账户权益</p>
+          <div class="kpi-value tnum" id="equity" data-priv></div>
+          <p class="roll-muted" id="balance-date"></p>
+        </div>
+        <dl class="roll-balances" id="balance-metrics"></dl>
+        <div class="roll-cash-actions">
+          <button class="btn-paper" type="button" id="cash-entry">录入账户资金</button>
+          <button class="btn-ghost" type="button" id="check">核对结算单</button>
+        </div>
+      </section>
+
       <section id="empty" class="bracket-card roll-empty" hidden>
         <h2>暂无滚贴水持仓</h2>
         <p class="roll-muted">可接入已有持仓，或从首笔实际成交开始。</p>
@@ -44,21 +54,12 @@
           <button type="button" role="tab" id="tab-history" data-view="history" aria-selected="false" aria-controls="history" tabindex="-1">成交与核对</button>
         </div>
         <section id="overview" role="tabpanel" aria-labelledby="tab-overview">
-          <div class="paper-card roll-balance">
-            <div class="roll-balance-primary">
-              <p class="kpi-eyebrow">券商结算后权益</p>
-              <div class="kpi-value tnum" id="equity" data-priv></div>
-              <p class="roll-muted" id="balance-date"></p>
-            </div>
-            <dl class="roll-balances" id="balance-metrics"></dl>
-          </div>
-
-          <section class="roll-holdings" aria-labelledby="position-heading">
+          <section id="holdings" class="roll-holdings" aria-labelledby="position-heading">
             <header class="roll-row roll-section-head"><h2 id="position-heading">当前滚贴水持仓</h2><span class="roll-muted" id="position-note" data-priv></span></header>
             <div id="positions"></div>
           </section>
 
-          <div class="roll-columns">
+          <div class="roll-columns" id="position-results">
             <section class="roll-earnings" aria-labelledby="earn-heading">
               <header class="roll-row roll-section-head">
                 <h2 id="earn-heading">滚贴水合计收益</h2>
@@ -89,7 +90,7 @@
 
             <div class="roll-side">
               <section class="roll-risk" aria-labelledby="cash-heading">
-                <header class="roll-row roll-section-head"><h2 id="cash-heading">资金与风险</h2><button class="btn-ghost" type="button" id="check">核对结算单</button></header>
+                <header class="roll-row roll-section-head"><h2 id="cash-heading">资金与风险</h2></header>
                 <dl class="roll-lines" id="funds"></dl>
                 <p class="roll-muted roll-risk-note" id="fund-note"></p>
                 <details class="roll-stress">
@@ -117,6 +118,8 @@
             <thead><tr><th scope="col">交易日</th><th scope="col">所属仓位</th><th scope="col">事项</th><th scope="col" class="num">手数</th><th scope="col" class="num">实际均价</th><th scope="col" class="num">手续费</th></tr></thead>
             <tbody id="events"></tbody>
           </table>
+          <header class="roll-row roll-section-head roll-cash-history"><h2>资金记录</h2></header>
+          <dl class="roll-lines" id="cash-history"></dl>
         </section>
       </div>
     </div>
@@ -139,7 +142,8 @@
         <div><label class="field-label" for="fixture">行情状态</label>
           <select id="fixture" class="field-input" data-lsel><option value="ready">完整行情</option><option value="waiting">结算价待发布</option><option value="no-index">缺少指数行情</option><option value="stale">资金快照过期</option></select>
         </div>
-        <button class="btn-paper" type="button" id="blank-example">试用新建账本</button>
+        <a class="btn-paper" href="?view=empty">试用新建账本</a>
+        <a class="btn-paper" href="?view=multi">查看多组仓位示例</a>
       </div>
     </details>
   </footer>
