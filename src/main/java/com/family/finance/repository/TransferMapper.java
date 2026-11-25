@@ -54,6 +54,11 @@ public interface TransferMapper {
             """)
     List<Transfer> findAllByFamily(@Param("familyId") long familyId);
 
+    @Select("SELECT" + COLS + "FROM transfer t JOIN period p ON p.id=t.period_id"
+            + " WHERE p.family_id=#{familyId} AND (t.from_account_id=#{accountId} OR t.to_account_id=#{accountId})"
+            + " AND t.is_draft=0 AND t.deleted_at IS NULL ORDER BY t.occurred_at, t.id")
+    List<Transfer> findCommittedForAccount(@Param("familyId") long familyId, @Param("accountId") long accountId);
+
     @Select("SELECT" + COLS + "FROM transfer t"
           + " JOIN period p ON p.id = t.period_id"
           + " WHERE p.family_id = #{familyId}"

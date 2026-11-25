@@ -57,6 +57,8 @@ public class CsvExportService {
     private com.family.finance.repository.RetirementPlanMapper retirementPlanMapper;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.family.finance.repository.GoalMapper goalMapper;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.family.finance.repository.FuturesRollMapper futuresRollMapper;
 
     public void writeZip(long familyId, OutputStream out) throws IOException {
         try (ZipOutputStream zip = new ZipOutputStream(out)) {
@@ -95,6 +97,13 @@ public class CsvExportService {
                             e(a.getDisplayName()), s(a.getType()), e(a.getCurrency()),
                             s(a.getPrimaryOwnerMemberId()), s(a.getDefaultPaymentSourceAccountId()),
                             s(a.getDisplayOrder()), ts(a.getArchivedAt()), ts(a.getCreatedAt()), s(a.isLoanManualRepayment()));
+                }
+            });
+
+            if (futuresRollMapper != null) writeEntry(zip, "futures_roll_books.csv", writer -> {
+                line(writer, "account_id", "revision", "book_json");
+                for (var book : futuresRollMapper.findAll(familyId)) {
+                    line(writer, s(book.accountId()), s(book.revision()), e(book.bookJson()));
                 }
             });
 

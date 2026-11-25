@@ -204,6 +204,7 @@ public class AccountController {
         model.addAttribute("me", me);
         model.addAttribute("nav", navService.load(me));
         model.addAttribute("detail", detail);
+        model.addAttribute("futuresRollSupported", com.family.finance.service.futures.FuturesRollService.supports(detail.account()));
         model.addAttribute("filterType", filterType == null ? "ALL" : filterType.toUpperCase());
         model.addAttribute("rangeMonths", rangeMonths == null ? 12 : rangeMonths);
         model.addAttribute("keyword", keyword == null ? "" : keyword);

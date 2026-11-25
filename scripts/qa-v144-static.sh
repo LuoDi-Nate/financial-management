@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+java=src/main/java/com/family/finance
+shells=(deploy/deploy.sh deploy/_deploy-macos.sh docker/clean-dev-data.sh)
+rg -q 'CREATE TABLE futures_roll_book' db/migration/V82__futures_roll_ledger.sql
+rg -q 'family_id=#\{familyId\} AND account_id=#\{accountId\} AND revision=#\{revision\}' "$java/repository/FuturesRollMapper.java"
+rg -q 'futures_roll_book' "$java/service/trash/AccountTrashSpec.java"
+rg -q 'futures_roll_books.csv' "$java/service/export/CsvExportService.java"
+for script in "${shells[@]}"; do rg -q 'TRUNCATE TABLE futures_roll_book' "$script"; done
+rg -q 'entry.submitBalance\(' "$java/service/futures/FuturesRollService.java"
+rg -q 'entry.addTransfer\(' "$java/service/futures/FuturesRollService.java"
+rg -q 'data-roll-entry' src/main/resources/templates/entry/index.html
+node --check scripts/e2e/flows/64-futures-roll.cjs
+echo 'PASS v1.44: schema, scope, export, trash, cleanup, entry and browser guards'

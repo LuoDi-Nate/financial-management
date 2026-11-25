@@ -215,6 +215,8 @@ worktree 的工作目录里没有 `.githooks/`(那是 master 上的文件),hook 
 
 ## 7. 联动不变量登记表(改 X → 必须同步 Y,否则下游静默错)
 
+v1.44滚贴水:真实成交按组核算，行情及风险只供策略账本读。通用余额只有已有划转和明确确认的全账户券商结算权益可写，走 EntryService。保证金不从权益扣减。账本归属按家庭和账户校验，删除/恢复、导出和样本库清理一起覆盖。守护 `qa-run.sh --static-v144` 和 flow 64。
+
 v1.43退休净额口径:保留旧资金范围JSON,全家模式以可选字段启用净额。资金缺口与投资积累不因毛净切换而变;数据不全只显示已知小计。详情、摘要、报表目标条、导出与解读读取同一结果。护栏 `qa-run.sh --static-v143` 和 flow 61。
 
 v1.42自有模型服务:地址/认证/Key/内网许可一行私密JSON原子保存,连接revision与编辑token分开。目录custom无默认型号,显式auto是型号原文。configured统一支持NONE,请求快照不可拆读;自有服务全部出口经同一DNS/IP策略与LlmTestGate,不跟跳转、不走代理、不绕TLS。来源元数据跟结果同寿命且无URL/Key;换服务只使旧结果标历史,不删或自动重算。FamilyRuntimeConfigMapper/PromptRecordMapper不得调试打印SQL参数。相关护栏与flow63随本版实施,本段不代表已发布。

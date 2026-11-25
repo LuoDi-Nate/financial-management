@@ -44,6 +44,11 @@
     </div>
   </section>
 
+  <section th:if="${futuresRollAccounts != null and !futuresRollAccounts.isEmpty()}" class="border-t border-rule py-3 mb-4 flex flex-wrap gap-2 items-center" data-roll-entry>
+    <h2 class="font-display text-base mr-2">期货结算核对</h2>
+    <a th:each="a : ${futuresRollAccounts}" class="btn-paper btn-sm no-underline" th:href="@{/accounts/{id}/futures-roll(id=${a.id})} + '#reconcile'" th:text="${a.displayName}"></a>
+  </section>
+
   <!-- v1.23 FR-625 · 双活跃窗口:两期同时摆出来,一眼看出自己在填哪一期。
        只在真的有两期 OPEN 时出现;T+0 的家庭这一整块不渲染,页面与 v1.22 完全一致。
        两个 pill 尺寸样式必须一致(feedback_sibling_uniform_selfcheck),靠 flex-1 保证。 -->

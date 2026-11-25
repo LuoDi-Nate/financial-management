@@ -76,6 +76,8 @@ public class EntryController {
     private final com.family.finance.service.fixedflow.FixedFlowSummaryService fixedFlowSummaryService;
     private final com.family.finance.service.fixedflow.FixedFlowConfirmService fixedFlowConfirmService;
     private final com.family.finance.repository.FixedFlowMapper fixedFlowMapper;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.family.finance.repository.FuturesRollMapper futuresRollMapper;
 
     @GetMapping("/entry")
     public String entry(@AuthenticationPrincipal MemberPrincipal me,
@@ -105,6 +107,13 @@ public class EntryController {
         }
         model.addAttribute("ledgerHtmlByAccount", ledgerHtmlByAccount);
         model.addAttribute("period", period);
+        if (futuresRollMapper != null && periodMapper.findBalancePeriod(me.getFamilyId())
+                .filter(active -> active.getId().equals(period.getId())).isPresent()) {
+            var enabled = new java.util.HashSet<>(futuresRollMapper.enabledAccounts(me.getFamilyId()));
+            model.addAttribute("futuresRollAccounts", rows.stream().map(EntryRow::account)
+                    .filter(com.family.finance.service.futures.FuturesRollService::supports)
+                    .filter(account -> enabled.contains(account.getId())).toList());
+        }
         // v1.34.2 · 这一期补记时要问「当时算进余额了没有」的账户(这一期余额确认过 + 之后也有确认过的余额)
         model.addAttribute("backfillIds", backfillAsk.stream()
                 .map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));

@@ -1,0 +1,17 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <div th:fragment="metric(label, value)">
+    <div class="kpi-eyebrow" th:text="${label}"></div>
+    <div th:replace="~{accounts/_futures-roll :: amount(${value})}"></div>
+  </div>
+  <span th:fragment="amount(value)" class="font-display text-lg tnum break-words" data-priv="amount"
+        th:text="${value == null ? '待核对' : '¥' + #numbers.formatDecimal(value, 1, 'COMMA', 2, 'POINT')}"></span>
+  <div th:fragment="tradeInputs(trade)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+    <label>实际合约<input class="field-input w-full" name="contract" placeholder="IC2703" th:value="${trade == null ? null : trade.contract}" required></label>
+    <label>交易日<input class="field-input w-full" name="date" type="date" th:value="${trade == null ? today : trade.date}" th:max="${today}" required></label>
+    <label>手数<input class="field-input w-full" name="lots" type="number" min="1" max="100000" th:value="${trade == null ? 1 : trade.lots}" required data-priv="amount"></label>
+    <label>成交均价／起算结算价（点）<input class="field-input w-full" name="price" type="number" min="0.0001" step="0.0001" th:value="${trade == null ? null : trade.price}" required data-priv="amount"></label>
+    <label>费用（元）<input class="field-input w-full" name="fee" type="number" min="0" step="0.01" th:value="${trade == null ? null : trade.fee}" data-priv="amount"></label>
+    <label>同一时点指数（点）<input class="field-input w-full" name="index" type="number" min="0.01" step="0.01" th:value="${trade == null ? null : trade.index}" data-priv="amount"></label>
+    <label>保证金参考（元）<input class="field-input w-full" name="margin" type="number" min="0" step="0.01" th:value="${trade == null ? null : trade.referenceMargin}" data-priv="amount"></label>
+  </div>
+</th:block>

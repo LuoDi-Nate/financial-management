@@ -1,0 +1,141 @@
+package com.family.finance.web.account;
+
+import static com.family.finance.service.futures.FuturesRoll.*;
+
+import com.family.finance.auth.MemberPrincipal;
+import com.family.finance.service.NavService;
+import com.family.finance.service.futures.FuturesRollMarket;
+import com.family.finance.service.futures.FuturesRollService;
+import lombok.Data;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Locale;
+import java.util.List;
+import java.util.UUID;
+
+@Controller
+@RequiredArgsConstructor
+@RequestMapping("/accounts/{id}/futures-roll")
+public class FuturesRollController {
+    private final FuturesRollService service;
+    private final FuturesRollMarket market;
+    private final NavService nav;
+
+    @GetMapping
+    public String page(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long id,
+                       @RequestParam(defaultValue = "SETTLEMENT") Mode mode,
+                       @RequestParam(defaultValue = "all") String scope, Model model) {
+        var view = service.view(me.getFamilyId(), id, mode);
+        model.addAttribute("me", me);
+        model.addAttribute("nav", nav.load(me));
+        model.addAttribute("v", view);
+        model.addAttribute("path", "/accounts/" + id + "/futures-roll");
+        model.addAttribute("products", Product.values());
+        model.addAttribute("cycles", Cycle.values());
+        model.addAttribute("today", FuturesRollMarket.today());
+        model.addAttribute("scope", scope);
+        model.addAttribute("profit", switch (scope) {
+            case "day" -> view.daily();
+            case "month" -> view.monthly();
+            default -> view.all();
+        });
+        return "accounts/futures-roll";
+    }
+
+    @PostMapping
+    public String update(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long id,
+                         @ModelAttribute Form form, BindingResult errors, RedirectAttributes flash) {
+        long family = me.getFamilyId();
+        try {
+            if (errors.hasErrors()) throw new IllegalArgumentException("请检查日期、金额及手数格式");
+            String message = "已保存";
+            switch (form.action == null ? "" : form.action) {
+                case "enable" -> service.enable(family, id);
+                case "fund" -> service.fund(family, me.getMemberId(), id, form.revision, form.date,
+                        form.amount, form.source, form.existing, form.outgoing);
+                case "open" -> service.open(family, id, form.revision, form.product, form.cycle, form.trade());
+                case "trade" -> service.trade(family, id, form.revision, form.group, form.trade(), form.replaceId);
+                case "plan" -> service.plan(family, id, form.revision, form.group, code(form.contract), code(form.target),
+                        form.deadline, form.date, form.lots, form.targetLots, sessions(form.sessions));
+                case "broker" -> service.broker(family, id, form.revision, new BrokerDay(form.date, form.amount,
+                        form.margin, form.available, form.orderMargin, form.whole, form.missingNetFunding));
+                case "adopt" -> service.adopt(family, me.getMemberId(), id, form.revision, form.date);
+                case "preferences" -> service.preferences(family, id, form.revision, form.whole, form.paused, form.amount);
+                case "refresh" -> {
+                    service.view(family, id, Mode.SETTLEMENT);
+                    int count = market.refresh(form.date, form.deadline);
+                    message = count == 0 ? "当前未取得合约日行情，保留已有数据" : "已核对 " + count + " 个交易日的合约行情";
+                }
+                default -> throw new IllegalArgumentException("此操作不可用");
+            }
+            flash.addFlashAttribute("flashOk", message);
+        } catch (IllegalArgumentException ex) {
+            flash.addFlashAttribute("flashErr", ex.getMessage());
+        }
+        return "redirect:/accounts/" + id + "/futures-roll";
+    }
+
+    private static String code(String value) {
+        return value == null ? null : value.strip().toUpperCase(Locale.ROOT);
+    }
+
+    private static List<LocalDate> sessions(String dates) {
+        if (dates == null || dates.isBlank()) return List.of();
+        if (dates.length() > 160) throw new IllegalArgumentException("请填写 6 个交易日");
+        try {
+            return java.util.Arrays.stream(dates.strip().split("[,，\\s]+"))
+                    .map(LocalDate::parse).sorted().toList();
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw new IllegalArgumentException("请按 YYYY-MM-DD 填写交易日");
+        }
+    }
+
+    @Data
+    public static class Form {
+        private String action;
+        private long revision;
+        private String group;
+        private String replaceId;
+        private Product product;
+        private Cycle cycle;
+        private Kind kind;
+        private LocalDate date;
+        private LocalDate deadline;
+        private String contract;
+        private String target;
+        private String sessions;
+        private int lots;
+        private int targetLots;
+        private BigDecimal amount;
+        private BigDecimal price;
+        private BigDecimal fee;
+        private BigDecimal index;
+        private BigDecimal margin;
+        private BigDecimal orderMargin;
+        private BigDecimal available;
+        private BigDecimal missingNetFunding;
+        private Long source;
+        private Long existing;
+        private boolean outgoing;
+        private boolean whole;
+        private boolean paused;
+
+        private Trade trade() {
+            if (kind == null) throw new IllegalArgumentException("请选择成交类型");
+            return new Trade(UUID.randomUUID().toString(), kind, code(contract), date, lots, price, fee, index, margin);
+        }
+    }
+}

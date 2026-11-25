@@ -41,7 +41,7 @@ const KEEP = process.env.E2E_KEEP === '1';
     .filter(f => f.endsWith('.cjs'))
     .sort()
     .map(f => require(path.join(FLOW_DIR, f)))
-    .filter(f => !filter || f.name.includes(filter));
+    .filter(f => (!filter || f.name.includes(filter)) && (!f.fixture || process.env[f.fixture] === '1'));
   /* v1.37 · 要真调大模型的 flow 默认跳过(维护者 2026-10-21:回归别烧 API 账单)· E2E_REAL_AI=1 才跑,此时整轮不拦 AI */
   const realAi = flows.filter(f => f.realAi);
   if (realAi.length && process.env.E2E_REAL_AI !== '1') {
