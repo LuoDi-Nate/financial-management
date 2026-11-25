@@ -27,6 +27,7 @@ let plans = [
 ];
 let nextId = 3;
 let account = {
+  booked: 2000000,
   opening: { day: baseDay, equity: 2000000, kind: 'settled' },
   funds: { date: sampleDay, equity: 2022400, margin: 397824, available: 1624576, order: 0, flow: 0, floor: 100000, scope: 'all', revision: 0 },
   movements: [],
@@ -256,6 +257,11 @@ function freshFunds(today) {
   return funds?.date === today && funds.revision === account.revision && get('fixture').value !== 'stale' ? funds : null;
 }
 
+function equityToAdopt() {
+  const funds = freshFunds(asOf());
+  return funds?.scope === 'all' && funds.equity != null && funds.equity !== account.booked ? funds : null;
+}
+
 function renderFunds(notional, stressBase, today) {
   const { funds } = account;
   const current = freshFunds(today);
@@ -269,23 +275,20 @@ function renderFunds(notional, stressBase, today) {
   const remaining = estimated != null && currentMargin != null ? estimated - currentMargin : null;
   const available = current?.available;
   const low = available != null && available < (current.floor ?? 0);
-  const shownEquity = equity ?? funds?.equity ?? account.opening?.equity;
-  get('equity').innerHTML = money(shownEquity).replace('¥', '<span class="kpi-currency">¥</span>');
-  text('equity-label', confirmed ? '券商结算后权益' : estimated != null ? '账本估算权益' : funds?.equity != null ? '上次核对权益' : '账户起算资金');
-  text('balance-date', confirmed ? `${dayLabel(funds.date)} · 券商快照`
-    : estimated != null ? `${dayLabel(today)} · 券商权益待核对`
-    : funds?.equity != null ? `${dayLabel(funds.date)} · 历史券商快照`
-    : account.opening ? `${dayLabel(account.opening.day)} · 当前权益待核对` : '待录入');
-  const cashLabel = account.opening?.kind === 'funded' ? '起始入金' : '起算权益';
+  const equityLabel = confirmed ? '券商结算权益' : estimated != null ? '期货估算权益' : funds?.equity != null ? '上次券商权益' : '期货账户权益';
+  get('booked-balance').innerHTML = money(account.booked).replace('¥', '<span class="kpi-currency">¥</span>');
+  text('balance-date', account.booked == null ? '待确认余额' : '已记入账户账本');
   text('cash-entry', account.opening ? '记入金 / 出金' : '录入账户资金');
-  get('balance-metrics').innerHTML = metric(cashLabel, money(account.opening?.equity))
+  get('adopt-equity').hidden = !equityToAdopt();
+  get('adopt-equity').disabled = get('privacy').checked;
+  get('balance-metrics').innerHTML = metric(equityLabel, money(equity ?? funds?.equity))
     + metric(current?.margin != null ? '券商已用保证金' : '开仓保证金参考', money(current?.margin ?? currentMargin))
     + metric(available != null ? '券商可用资金' : '参考资金余量', money(available ?? remaining))
     + metric(full ? '账户名义杠杆' : '已记敞口 / 账户权益', leverage, false);
   get('funds').innerHTML = metric(full ? '账户名义敞口' : '已记名义敞口', money(notional))
     + metric('券商可用资金', money(available))
     + metric(funds?.order == null ? '已用保证金占比' : '资金使用率', used, false);
-  text('fund-note', current ? `与持仓同日${full ? '' : ' · 收益与敞口仅含已记仓位'}${low ? ' · 低于可用资金提醒线' : ''}`
+  text('fund-note', current ? `${dayLabel(current.date)} · 券商快照${full ? '' : ' · 收益与敞口仅含已记仓位'}${low ? ' · 低于可用资金提醒线' : ''}`
     : `${funds ? '券商快照待更新' : '待核对券商结算单'}${remaining == null ? '' : ' · 参考余量按估算权益扣除保证金参考'}`);
   get('fund-note').classList.toggle('num-neg', low);
   const loss = stressBase == null ? null : stressBase * stress / 100;
@@ -430,12 +433,14 @@ function fieldset(title, fields, id = '') {
 }
 
 function openEditor(kind, plan = null, defaults = {}) {
+  const adoption = kind === 'adopt' ? equityToAdopt() : null;
+  if (kind === 'adopt' && !adoption) return;
   editorTrigger = document.activeElement;
   editor = kind;
   editorPlan = plan;
-  const titles = { start: '开仓一个滚贴水', fill: '记成交', plan: '设置下一期', funds: '核对券商结算单',
+  const titles = { start: '开仓一个滚贴水', fill: '记成交', plan: '设置下一期', funds: '核对券商结算单', adopt: '确认本期余额',
     cash: account.opening ? '记入金 / 出金' : '录入账户资金' };
-  const saves = { start: '保存仓位', fill: '保存成交', plan: '保存换月安排', funds: '保存结算单', cash: '保存资金记录' };
+  const saves = { start: '保存仓位', fill: '保存成交', plan: '保存换月安排', funds: '保存结算单', cash: '保存资金记录', adopt: '确认采用' };
   text('editor-title', titles[kind]);
   text('save', saves[kind]);
   get('editor-position').hidden = !plan && kind !== 'start';
@@ -446,6 +451,10 @@ function openEditor(kind, plan = null, defaults = {}) {
   const watching = [...openPositions.keys()];
   const old = watching[0];
   const templates = {
+    adopt: () => `<dl class="roll-lines" id="adoption-details">
+      ${metric('当前本期余额', money(account.booked))}
+      ${metric(`${dayLabel(adoption.date)} · 券商结算权益`, money(adoption.equity))}
+    </dl>`,
     cash: () => fieldset('资金记录', account.opening ? [
       select('cashType', '资金方向', [['in', '入金'], ['out', '出金']]),
       dayInput('day', '资金到账日', currentDay),
@@ -697,7 +706,12 @@ form.addEventListener('submit', event => {
   const day = read('day');
   const plan = editorPlan;
   let message;
-  if (editor === 'cash') {
+  if (editor === 'adopt') {
+    const adoption = equityToAdopt();
+    if (!adoption) return complain('结算权益已变化，请返回账户重新核对。');
+    account.booked = adoption.equity;
+    message = '本期余额已确认';
+  } else if (editor === 'cash') {
     const type = read('cashType');
     const amount = num('cashAmount');
     const { opening } = account;
@@ -705,10 +719,13 @@ form.addEventListener('submit', event => {
       if (day < opening.day || (day === opening.day && opening.kind === 'settled')) {
         return complain('该日期的资金已包含在起算权益内，请选择之后的到账日。', 'day');
       }
-      account.movements.push({ day, amount: type === 'out' ? -amount : amount });
+      const delta = type === 'out' ? -amount : amount;
+      account.movements.push({ day, amount: delta });
+      if (account.booked != null) account.booked += delta;
       message = type === 'out' ? '出金已记录' : '入金已记录';
     } else {
       account.opening = { day, equity: amount, kind: type };
+      if (type === 'funded') account.booked = amount;
       message = type === 'funded' ? '起始入金已记录' : '起算权益已记录';
     }
     account.revision++;
@@ -788,6 +805,7 @@ get('cancel').addEventListener('click', closeEditor);
 get('start').addEventListener('click', () => openEditor('start'));
 get('cash-entry').addEventListener('click', () => openEditor('cash'));
 get('check').addEventListener('click', () => openEditor('funds'));
+get('adopt-equity').addEventListener('click', () => openEditor('adopt'));
 get('history-check').addEventListener('click', () => openEditor('funds'));
 get('positions').addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
@@ -801,13 +819,18 @@ const example = new URLSearchParams(location.search).get('view');
 if (example === 'empty') {
   plans = [];
   nextId = 1;
-  account = { opening: null, funds: null, movements: [], revision: 0 };
+  account = { booked: null, opening: null, funds: null, movements: [], revision: 0 };
 } else if (example !== 'multi') {
   const { settle, index } = market('IC2612', sampleDay);
   plans = [{ id: 1, product: 'IC', cycle: 'quarter', day: sampleDay, code: 'IC2612', size: 0,
     fills: [{ day: sampleDay, side: 'open', code: 'IC2612', size: 1, price: settle, fee: 0, index }],
     margin: 240000, roll: { code: 'IC2703', day: '2026-12-17', size: 1, old: 'IC2612', lead: 5 } }];
   nextId = 2;
-  account = { opening: { day: sampleDay, equity: 700000, kind: 'funded' }, funds: null, movements: [], revision: 0 };
+  account = { booked: 700000, opening: { day: sampleDay, equity: 700000, kind: 'funded' }, funds: null, movements: [], revision: 0 };
+  if (example === 'settlement') {
+    const { settle: nextSettle } = market('IC2612', '2026-12-15');
+    const equity = account.booked + (nextSettle - settle) * products.IC[1];
+    account.funds = { date: '2026-12-15', equity, margin: 240000, available: equity - 240000, order: 0, flow: 0, scope: 'all', revision: 0 };
+  }
 }
 render();

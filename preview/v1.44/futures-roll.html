@@ -32,14 +32,15 @@
     <div id="workspace">
       <section class="paper-card roll-balance" aria-label="账户资金摘要" id="account-balance">
         <div class="roll-balance-primary">
-          <p class="kpi-eyebrow" id="equity-label">账户权益</p>
-          <div class="kpi-value tnum" id="equity" data-priv></div>
+          <p class="kpi-eyebrow">当前本期余额</p>
+          <div class="kpi-value tnum" id="booked-balance" data-priv></div>
           <p class="roll-muted" id="balance-date"></p>
         </div>
         <dl class="roll-balances" id="balance-metrics"></dl>
         <div class="roll-cash-actions">
           <button class="btn-paper" type="button" id="cash-entry">录入账户资金</button>
           <button class="btn-ghost" type="button" id="check">核对结算单</button>
+          <button class="btn-paper" type="button" id="adopt-equity" hidden>采用券商权益</button>
         </div>
       </section>
 
@@ -143,6 +144,7 @@
           <select id="fixture" class="field-input" data-lsel><option value="ready">完整行情</option><option value="waiting">结算价待发布</option><option value="no-index">缺少指数行情</option><option value="stale">资金快照过期</option></select>
         </div>
         <a class="btn-paper" href="?view=empty">试用新建账本</a>
+        <a class="btn-paper" href="?view=settlement">试用本期余额确认</a>
         <a class="btn-paper" href="?view=multi">查看多组仓位示例</a>
       </div>
     </details>
