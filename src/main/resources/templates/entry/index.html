@@ -46,7 +46,7 @@
 
   <section th:if="${futuresRollAccounts != null and !futuresRollAccounts.isEmpty()}" class="border-t border-rule py-3 mb-4 flex flex-wrap gap-2 items-center" data-roll-entry>
     <h2 class="font-display text-base mr-2">期货结算核对</h2>
-    <a th:each="a : ${futuresRollAccounts}" class="btn-paper btn-sm no-underline" th:href="@{/accounts/{id}/futures-roll(id=${a.id})} + '#reconcile'" th:text="${a.displayName}"></a>
+    <a th:each="a : ${futuresRollAccounts}" class="btn-paper no-underline" th:href="@{/accounts/{id}/futures-roll(id=${a.id})} + '#reconcile'" th:text="${a.displayName}"></a>
   </section>
 
   <!-- v1.23 FR-625 · 双活跃窗口:两期同时摆出来,一眼看出自己在填哪一期。

@@ -2,14 +2,28 @@
 
 const db = require('../lib/db.cjs');
 const { BASE } = require('../lib/browser.cjs');
+const { execFileSync } = require('node:child_process');
+
+let baseline;
+function fixtureDatabase() {
+  const port = process.env.E2E_DB_PORT || '';
+  const host = process.env.E2E_DB_HOST || '127.0.0.1';
+  if (process.env.FUTURES_FIXTURE !== '1' || BASE !== 'http://127.0.0.1:20344' || host !== '127.0.0.1' || port !== '33344') {
+    throw new Error('请在独立合成库启动本流程并设置 FUTURES_FIXTURE=1');
+  }
+  const name = process.env.E2E_DB_NAME || 'finance';
+  const user = process.env.E2E_DB_USER || 'finance';
+  const password = process.env.E2E_DB_PASS || 'finance';
+  return { name, args: [`-h${host}`, `-P${port}`, `-u${user}`, `-p${password}`, name] };
+}
 
 module.exports = {
   name: '64-futures-roll', title: '资金、两组持仓、分腿换月与券商权益入账', fixture: 'FUTURES_FIXTURE',
   async run(ui) {
     ui.flow = this.name;
-    if (process.env.FUTURES_FIXTURE !== '1' || !/^http:\/\/127\.0\.0\.1:/.test(BASE)) {
-      throw new Error('请在独立合成库启动本流程并设置 FUTURES_FIXTURE=1');
-    }
+    const { name, args } = fixtureDatabase();
+    baseline = execFileSync('mysqldump', ['--no-tablespaces', '--single-transaction', '--skip-lock-tables',
+      `--ignore-table=${name}.llm_test_meter`, ...args], { maxBuffer: 16 * 1024 * 1024 });
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
     await ui.goto('/accounts/7');
     await ui.click('[data-futures-roll-link]', '从账户详情进入');
@@ -72,5 +86,11 @@ module.exports = {
     await ui.assert(await ui.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '手机页面无横向溢出');
     await ui.assert(await ui.page.locator('#positions [data-roll-group]').count() === 2, '手机显示两组持仓');
     if (process.env.FUTURES_SCREENSHOT) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT, fullPage: true });
+  },
+  async cleanup() {
+    if (baseline) {
+      execFileSync('mysql', fixtureDatabase().args, { input: baseline });
+      baseline = undefined;
+    }
   },
 };
