@@ -84,10 +84,7 @@
   </section>
 
   <div th:if="${futuresRollSupported}" class="mb-6 flex gap-2 flex-wrap">
-    <a th:href="@{/accounts/{id}/futures-roll(id=${detail.account.id})}" class="btn-paper" data-futures-roll-link>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M7 14l4-4 4 4 6-7"/></svg>
-      滚贴水账本
-    </a>
+    <a th:replace="~{accounts/_futures-roll :: entryLink(${detail.account}, ${futuresRollStarted}, 'btn-paper inline-flex items-center gap-1')}"></a>
   </div>
 
   <!--/* v1.32 FR-1133 / FR-1105 · 贷款 / 保险账户:每期还款 / 交保费一行,没有就给一键设(进表单预填,确认后保存) */-->

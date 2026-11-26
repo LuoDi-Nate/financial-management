@@ -6,6 +6,7 @@ import static com.family.finance.service.futures.FuturesRollCalculator.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.family.finance.domain.account.Account;
+import com.family.finance.domain.account.AccountType;
 import com.family.finance.domain.period.Period;
 import com.family.finance.domain.snapshot.PeriodSnapshot;
 import com.family.finance.domain.transfer.Transfer;
@@ -63,7 +64,7 @@ public class FuturesRollService {
 
     public static boolean supports(Account account) {
         return "CNY".equals(account.getCurrency()) && account.getArchivedAt() == null && switch (account.getType()) {
-            case CASH, STOCK, WEALTH, OTHER -> true;
+            case CASH, STOCK, WEALTH, OTHER, FUTURES -> true;
             default -> false;
         };
     }
@@ -197,7 +198,24 @@ public class FuturesRollService {
     public void fund(long family, long member, long id, long revision, LocalDate date, BigDecimal amount,
                      Long source, Long existing, boolean outgoing) {
         past(date);
-        edit(family, id, revision, book -> {
+        if (source != null && existing != null) throw new IllegalArgumentException("请选择一种资金录入方式");
+        Account account = lock(family, id);
+        var row = books.find(family, id).orElse(null);
+        if (row == null && account.getType() != AccountType.FUTURES) {
+            throw new IllegalArgumentException("请先启用滚贴水账本");
+        }
+        if (revision != (row == null ? 0 : row.revision())) throw stale();
+        Book previous = row == null ? Book.empty() : read(row);
+        Book next = recordFunding(family, member, id, date, amount, source, existing, outgoing, account, previous);
+        if (row == null) {
+            if (books.insert(family, id, write(next)) != 1) throw stale();
+        } else if (!next.equals(previous) && books.update(family, id, revision, write(next)) != 1) {
+            throw stale();
+        }
+    }
+
+    private Book recordFunding(long family, long member, long id, LocalDate date, BigDecimal amount,
+                               Long source, Long existing, boolean outgoing, Account account, Book book) {
             if (book.start() == null && outgoing) throw new IllegalArgumentException("请先登记起算资金");
             if (book.start() != null && date.isBefore(book.start())) throw new IllegalArgumentException("到账日早于起算日");
             Long transferId = existing;
@@ -230,8 +248,12 @@ public class FuturesRollService {
             if (book.start() != null) return book;
             nonnegative(fundingAmount, "起算权益");
             if (fundingAmount == null) throw new IllegalArgumentException("请输入起算权益或选择划转");
+            if (transferId == null && account.getType() == AccountType.FUTURES && !snapshots.hasForAccount(family, id)) {
+                Period period = periods.findBalancePeriod(family).filter(p -> contains(p, date))
+                        .orElseThrow(() -> new IllegalArgumentException("首次录入余额的起算日须在进行期内"));
+                entry.submitBalance(family, member, period.getId(), id, fundingAmount, List.of(), List.of(), "期货账户初始金额");
+            }
             return book.withStart(date).withOpeningEquity(fundingAmount).withOpeningTransferId(transferId);
-        });
     }
 
     @Transactional
@@ -346,9 +368,9 @@ public class FuturesRollService {
         if (!next.equals(previous) && books.update(family, id, revision, write(next)) != 1) throw stale();
     }
 
-    private void lock(long family, long id) {
+    private Account lock(long family, long id) {
         books.lockAccount(family, id).orElseThrow(() -> new IllegalArgumentException("账户不存在或已归档"));
-        requireAccount(family, id);
+        return requireAccount(family, id);
     }
 
     Account requireAccount(long family, long id) {

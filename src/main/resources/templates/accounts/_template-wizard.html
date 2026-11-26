@@ -40,15 +40,16 @@
         <div class="eyebrow-ink">新账户</div>
         <div id="tplPickedHint" class="font-mono text-[10px] text-ink-subtle hidden">已套用模板 · <span id="tplPickedName">—</span><span id="tplPickedPlatform"></span> · 改个名字即可</div>
       </div>
+      <p th:if="${accountFormError}" class="num-neg mb-3" role="alert" th:text="${accountFormError}"></p>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div class="md:col-span-2">
           <label class="field-label">显示名 ·必填</label>
-          <input name="displayName" class="field-input" placeholder="如: 招行储蓄卡-工资" required>
+          <input name="displayName" class="field-input" placeholder="如: 招行储蓄卡-工资" th:value="${form.displayName}" required>
         </div>
         <div>
           <label class="field-label">类型</label>
-          <select name="type" class="field-input bg-transparent">
-            <option th:each="t : ${types}" th:value="${t}" th:text="${t.label} + ' (' + ${t.name()} + ')'">现金 (CASH)</option>
+          <select name="type" data-lsel class="field-input bg-transparent">
+            <option th:each="t : ${types}" th:value="${t}" th:selected="${t == form.type}" th:text="${t.label} + ' (' + ${t.name()} + ')'">现金 (CASH)</option>
           </select>
         </div>
         <!-- v0.15 · 证券账户 → 券商自动同步提示(仅 STOCK 显示,JS 切换) -->
@@ -67,21 +68,21 @@
         </div>
         <div id="insuranceKindWrap" class="hidden">
           <label class="field-label">保险子类型</label>
-          <select name="insuranceKind" class="field-input bg-transparent">
+          <select name="insuranceKind" data-lsel class="field-input bg-transparent">
             <option value="">未选</option>
             <option th:each="s : ${insuranceSubTypes}" th:value="${s.name()}" th:text="${s.label}">年金险</option>
           </select>
         </div>
         <div>
           <label class="field-label">币种</label>
-          <select name="currency" class="field-input bg-transparent">
-            <option th:each="c : ${currencies}" th:value="${c}"
+          <select name="currency" data-lsel class="field-input bg-transparent">
+            <option th:each="c : ${currencies}" th:value="${c}" th:selected="${c == form.currency}"
                     th:text="${c == 'CNY' ? '人民币 (CNY)' : (c == 'USD' ? '美元 (USD)' : (c == 'HKD' ? '港币 (HKD)' : c))}">人民币 (CNY)</option>
           </select>
         </div>
         <div>
           <label class="field-label">主理人</label>
-          <select name="primaryOwnerMemberId" class="field-input bg-transparent">
+          <select name="primaryOwnerMemberId" data-lsel class="field-input bg-transparent">
             <option value="">共同</option>
             <option th:each="m : ${members}" th:value="${m.id}" th:text="${m.displayName}">Alice</option>
           </select>
@@ -93,7 +94,7 @@
         <!-- v0.2 FR-40d · 产品类目(留空则按 type 默认)-->
         <div>
           <label class="field-label">产品类目</label>
-          <select name="productCategoryCode" data-searchable class="field-input bg-transparent">
+          <select name="productCategoryCode" data-lsel class="field-input bg-transparent">
             <option value="">按账户类型默认</option>
             <option th:each="c : ${allCategories}" th:value="${c.code}"
                     th:text="${c.displayName} + (c.benchmarkPct != null ? ' (基准 ' + c.benchmarkPct + '%)' : '')">A 股 / A 股基金 (基准 8.0%)</option>
@@ -101,7 +102,7 @@
         </div>
         <div class="md:col-span-2">
           <label class="field-label">LOAN 默认还款来源</label>
-          <select name="defaultPaymentSourceAccountId" data-searchable class="field-input bg-transparent">
+          <select name="defaultPaymentSourceAccountId" data-lsel class="field-input bg-transparent">
             <option value="">不设置</option>
             <option th:each="row : ${rows}" th:if="${row.account.type.name() != 'LOAN'}"
                     th:value="${row.account.id}" th:text="${row.account.displayName}">招行储蓄卡-工资</option>
@@ -114,6 +115,7 @@
       </div>
     </form>
   </div>
+  <script th:src="@{/js/lens-select.js(v=${buildVersion})}"></script>
   <script th:inline="none">
   (function(){
     var typeSel = document.querySelector('select[name=type]');
@@ -129,6 +131,10 @@
     function toggle(el, show){ if(el){ el.classList.toggle('hidden', !show); } }
     function syncType(){
       if(!typeSel) return;
+      var futures = typeSel.value === 'FUTURES';
+      Array.from(curSel.options).forEach(function(option){ option.disabled = futures && option.value !== 'CNY'; });
+      if(futures) curSel.value = 'CNY';
+      curSel.dispatchEvent(new Event('change'));
       toggle(hint, typeSel.value === 'STOCK');
       var isIns = typeSel.value === 'INSURANCE';
       toggle(insHint, isIns);
@@ -147,7 +153,7 @@
         if(tplId)  tplId.value = card.getAttribute('data-tpl-id') || '';
         if(typeSel){ typeSel.value = card.getAttribute('data-tpl-type') || 'CASH'; }
         if(curSel){ curSel.value = card.getAttribute('data-tpl-currency') || 'CNY'; }
-        syncType();
+        typeSel.dispatchEvent(new Event('change'));
         if(pickHint && pickName){ pickName.textContent = tname; pickHint.classList.remove('hidden'); }
         // v1.5.2 · 告知将带出的「平台」打标(仅平台明确的模板有值),回应打标一致性
         if(pickPlat){ var plat = card.getAttribute('data-tpl-platform') || ''; pickPlat.textContent = plat ? ' · 平台自动标记「' + plat + '」' : ''; }

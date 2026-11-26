@@ -22,6 +22,7 @@ package com.family.finance.domain.account;
  */
 public enum AccountType {
     STOCK("股票"),
+    FUTURES("期货"),
     CASH("现金"),
     WEALTH("理财"),
     /**
@@ -67,7 +68,7 @@ public enum AccountType {
      * 用户手填,谈年化没有意义)。INSURANCE 同理(现金价值按合同走)。</p>
      */
     public boolean isInvestment() {
-        return this == STOCK || this == WEALTH || this == CRYPTO || this == METAL || this == FUND;
+        return this == STOCK || this == FUTURES || this == WEALTH || this == CRYPTO || this == METAL || this == FUND;
     }
 
     /**
@@ -89,7 +90,7 @@ public enum AccountType {
     public boolean holdsOtcFunds() {
         return switch (this) {
             case FUND, STOCK, WEALTH, CASH -> true;   // 基金平台 / 券商场外 / 银行理财 / 余额宝那类现金
-            case CRYPTO, METAL, PROPERTY, LOAN, INSURANCE, OTHER -> false;
+            case FUTURES, CRYPTO, METAL, PROPERTY, LOAN, INSURANCE, OTHER -> false;
         };
     }
 }

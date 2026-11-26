@@ -48,6 +48,7 @@ public class AccountController {
     private final com.family.finance.repository.BrokerLinkMapper brokerLinkMapper; // v0.15.x 券商托管徽章
     private final com.family.finance.service.broker.ibkr.IbkrFlexClient ibkrClient;     // v1.26 · IBKR 口令到期标记
     private final InsurancePolicyMapper insurancePolicyMapper; // v0.17 保单登记旁表
+    private final com.family.finance.repository.FuturesRollMapper futuresRollMapper;
     private final com.family.finance.service.fixedflow.FixedFlowService fixedFlowService;   // v1.32 FR-1133
 
     @GetMapping
@@ -73,9 +74,9 @@ public class AccountController {
                 (java.util.List<com.family.finance.service.AccountRow>) model.getAttribute("rows");
         if (normalized != null && rows != null) {
             final var typed = normalized;
-            model.addAttribute("rows", rows.stream()
-                    .filter(r -> r.account().getType() == typed)
-                    .toList());
+            var filtered = rows.stream().filter(r -> r.account().getType() == typed).toList();
+            model.addAttribute("rows", filtered);
+            model.addAttribute("ownerGroups", groupByOwner(filtered));
         }
         model.addAttribute("typeFilter", normalized == null ? "ALL" : normalized.name());
         return "accounts/index";
@@ -129,7 +130,8 @@ public class AccountController {
 
     @PostMapping
     public String create(@AuthenticationPrincipal MemberPrincipal me,
-                         @ModelAttribute AccountForm form) {
+                         @ModelAttribute AccountForm form,
+                         org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
         Account toCreate = form.toAccount();
         // v1.5.2 · 建户向导没有「平台」输入框:用户未填时,从所选模板带出平台默认值 → 打标默认即与真实账户一致(item6)
         if (toCreate.getPlatformTag() == null && toCreate.getTemplateId() != null) {
@@ -138,7 +140,14 @@ public class AccountController {
                     .filter(p -> p != null && !p.isBlank())
                     .ifPresent(toCreate::setPlatformTag);
         }
-        Account created = accountService.create(me, toCreate);
+        Account created;
+        try {
+            created = accountService.create(me, toCreate);
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("accountFormError", e.getMessage());
+            redirect.addFlashAttribute("form", form);
+            return "redirect:/accounts/new";
+        }
         // v0.17 · 保险账户落保单登记旁表(仅 INSURANCE)
         if (created.getType() == AccountType.INSURANCE) {
             InsurancePolicy policy = form.toPolicy(created.getId());
@@ -152,8 +161,14 @@ public class AccountController {
     @PostMapping("/{id}/edit")
     public String edit(@AuthenticationPrincipal MemberPrincipal me,
                        @PathVariable("id") long accountId,
-                       @ModelAttribute AccountForm form) {
-        accountService.update(me, accountId, form.toAccount());
+                       @ModelAttribute AccountForm form,
+                       org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
+        try {
+            accountService.update(me, accountId, form.toAccount(), form.isConfirmFuturesConversion());
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("accountFormError", e.getMessage());
+            return "redirect:/accounts/" + accountId + "/edit";
+        }
         // v0.17 · 保单旁表:保险账户 upsert;若改成非保险则清理旁表(校验归属由 update 完成)
         Account acc = accountService.require(me.getFamilyId(), accountId);
         // v1.27 FR-800 · 「不参与配置分析」只在编辑页的表单里带着存在标记时才改 ——
@@ -205,6 +220,7 @@ public class AccountController {
         model.addAttribute("nav", navService.load(me));
         model.addAttribute("detail", detail);
         model.addAttribute("futuresRollSupported", com.family.finance.service.futures.FuturesRollService.supports(detail.account()));
+        model.addAttribute("futuresRollStarted", futuresRollMapper.startedAccounts(me.getFamilyId()).contains(accountId));
         model.addAttribute("filterType", filterType == null ? "ALL" : filterType.toUpperCase());
         model.addAttribute("rangeMonths", rangeMonths == null ? 12 : rangeMonths);
         model.addAttribute("keyword", keyword == null ? "" : keyword);
@@ -246,12 +262,9 @@ public class AccountController {
         model.addAttribute("types", AccountType.values());
         model.addAttribute("currencies", new String[]{"CNY", "USD", "HKD"});
         // 按 owner 分组 + 颜色(手机版 card 分组 · 与填报页一致)
-        var ownerGroups = rows.stream()
-                .collect(java.util.stream.Collectors.groupingBy(
-                        r -> r.ownerName() == null ? "共同" : r.ownerName(),
-                        java.util.LinkedHashMap::new,
-                        java.util.stream.Collectors.toList()));
+        var ownerGroups = groupByOwner(rows);
         model.addAttribute("ownerGroups", ownerGroups);
+        model.addAttribute("futuresRollStartedIds", new java.util.HashSet<>(futuresRollMapper.startedAccounts(me.getFamilyId())));
         var ownerColorMap = new java.util.LinkedHashMap<String, Integer>();
         int colorIdx = 0;
         for (String key : ownerGroups.keySet()) ownerColorMap.put(key, colorIdx++);
@@ -284,11 +297,18 @@ public class AccountController {
         model.addAttribute("brokerLinks", brokerLinks);
         model.addAttribute("brokerFailures", brokerFailures);
         model.addAttribute("brokerExpiry", brokerExpiry);
-        model.addAttribute("form", new AccountForm());
+        if (!model.containsAttribute("form")) model.addAttribute("form", new AccountForm());
         model.addAttribute("allCategories", productCategoryService.listAll());
         model.addAttribute("insuranceSubTypes", InsuranceSubType.values()); // v0.17 保险子类型下拉
         model.addAttribute("includeArchived", includeArchived);
         model.addAttribute("showWizard", showWizard);
+    }
+
+    private static java.util.Map<String, java.util.List<com.family.finance.service.AccountRow>> groupByOwner(
+            java.util.List<com.family.finance.service.AccountRow> rows) {
+        return rows.stream().collect(java.util.stream.Collectors.groupingBy(
+                r -> r.ownerName() == null ? "共同" : r.ownerName(),
+                java.util.LinkedHashMap::new, java.util.stream.Collectors.toList()));
     }
 
     private void addEditModel(MemberPrincipal me, Model model, Account account) {
@@ -328,6 +348,7 @@ public class AccountController {
         private Long templateId;
         private String displayName;
         private AccountType type = AccountType.CASH;
+        private boolean confirmFuturesConversion;
         private String currency = "CNY";
         private Long primaryOwnerMemberId;
         private Long defaultPaymentSourceAccountId;

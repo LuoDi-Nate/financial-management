@@ -51,7 +51,7 @@ public enum AssetClass {
         if (type == null) return null;
         return switch (type) {
             case CASH -> CASH_EQ;
-            case STOCK -> EQUITY;
+            case STOCK, FUTURES -> EQUITY;
             case CRYPTO, METAL -> ALTERNATIVE;
             case PROPERTY -> REAL_ESTATE;
             case INSURANCE -> INSURANCE;

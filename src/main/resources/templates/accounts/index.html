@@ -193,6 +193,9 @@
         <td class="text-ink-subtle nowrap" th:text="${row.paymentSourceName}">—</td>
         <td class="num" th:classappend="${row.account.type.name() == 'LOAN' ? ' num-neg' : ''}" data-priv th:text="${row.balanceLabel}">¥73,200</td>
         <td class="text-right whitespace-nowrap">
+          <th:block th:if="${!row.archived and (row.account.type.name() == 'FUTURES' or futuresRollStartedIds.contains(row.account.id))}">
+            <a th:replace="~{accounts/_futures-roll :: entryLink(${row.account}, ${futuresRollStartedIds.contains(row.account.id)}, 'btn-ghost no-underline inline-flex items-center gap-1')}"></a>
+          </th:block>
           <!-- v1.6 UED review B3-3 · 此前 7 个等权 btn-ghost 平铺,占表格约 30% 宽且无主次。
                按使用频率:流水档案 / 编辑 留行内,低频操作收进 ⋯ 下拉(项目已有 details 菜单模式)。 -->
           <a th:href="@{/accounts/{id}(id=${row.account.id})}" class="btn-ghost no-underline inline-flex items-center gap-1" title="跨期流水档案 · 月分组时间线">
@@ -339,6 +342,9 @@
         <span class="font-mono text-base tnum" th:classappend="${row.account.type.name() == 'LOAN' ? ' num-neg' : ''}" data-priv th:text="${row.balanceLabel}">¥73,200</span>
       </div>
       <div class="flex gap-2 mt-3 flex-wrap">
+        <th:block th:if="${!row.archived and (row.account.type.name() == 'FUTURES' or futuresRollStartedIds.contains(row.account.id))}">
+          <a th:replace="~{accounts/_futures-roll :: entryLink(${row.account}, ${futuresRollStartedIds.contains(row.account.id)}, 'btn-paper text-[10px] no-underline inline-flex items-center gap-1')}"></a>
+        </th:block>
         <a th:href="@{/accounts/{id}(id=${row.account.id})}" class="btn-paper text-[10px] no-underline inline-flex items-center gap-1" title="跨期流水档案">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>

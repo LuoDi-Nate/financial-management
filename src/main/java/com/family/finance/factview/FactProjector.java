@@ -71,7 +71,7 @@ public final class FactProjector {
     public static AccountLiquidity liquidityOf(AccountType type) {
         return switch (type) {
             case CASH -> AccountLiquidity.LIQUID;
-            case WEALTH, STOCK, CRYPTO, METAL, INSURANCE, FUND -> AccountLiquidity.SEMI_LIQUID;   // v1.30 FUND:赎回 T+1~T+3,同理财
+            case WEALTH, STOCK, CRYPTO, METAL, INSURANCE, FUND, FUTURES -> AccountLiquidity.SEMI_LIQUID;
             case PROPERTY -> AccountLiquidity.ILLIQUID;
             case LOAN, OTHER -> AccountLiquidity.NA;
         };

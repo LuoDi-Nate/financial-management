@@ -44,6 +44,8 @@ public class AccountService {
     /** v1.28.1 · 账户页顶上按类型的合计要先换成本位币再加(issue #25:加密货币按 USD 数加、却标 ¥) */
     private final com.family.finance.repository.FxMapper fxMapper;
     private final com.family.finance.repository.FamilyMapper familyMapper;
+    private final com.family.finance.repository.StockHoldingMapper holdings;
+    private final com.family.finance.repository.BrokerLinkMapper brokerLinks;
 
     public List<Account> findActiveByFamily(long familyId) {
         return accountMapper.findActiveByFamily(familyId);
@@ -148,7 +150,7 @@ public class AccountService {
         }
         summary.sort(Comparator.comparingInt(s -> switch (s.type()) {
             case CASH -> 1;
-            case STOCK -> 2;
+            case STOCK, FUTURES -> 2;
             case WEALTH -> 3;
             case FUND -> 3;        // v1.30 · 紧跟理财(同一组「交给产品打理」的投资账户)
             case CRYPTO -> 4;
@@ -193,6 +195,7 @@ public class AccountService {
     @Transactional
     public Account create(MemberPrincipal me, Account account) {
         account.setFamilyId(me.getFamilyId());
+        requireFuturesCurrency(account);
         normalizeLoanFields(account);
         // v0.2 · 类目缺省时按 account.type 给 default(FR-40d)
         if (account.getProductCategoryCode() == null || account.getProductCategoryCode().isBlank()) {
@@ -210,7 +213,27 @@ public class AccountService {
 
     @Transactional
     public void update(MemberPrincipal me, long accountId, Account update) {
+        update(me, accountId, update, false);
+    }
+
+    @Transactional
+    public void update(MemberPrincipal me, long accountId, Account update, boolean confirmFuturesConversion) {
         Account existing = require(me.getFamilyId(), accountId);
+        requireFuturesCurrency(update);
+        if (update.getType() == AccountType.FUTURES && existing.getType() != AccountType.FUTURES) {
+            if (!confirmFuturesConversion) throw new IllegalArgumentException("请确认将此账户转换为期货账户");
+            if (!com.family.finance.service.futures.FuturesRollService.supports(existing)) {
+                throw new IllegalArgumentException("仅在用的人民币现金、股票、理财或其他账户可转换为期货账户");
+            }
+            if (!holdings.findActiveByAccount(me.getFamilyId(), accountId).isEmpty()
+                    || brokerLinks.findByAccount(me.getFamilyId(), accountId).filter(link -> link.isEnabled()).isPresent()) {
+                throw new IllegalArgumentException("此账户还有活动持仓或启用的券商同步，暂不能转换为期货账户");
+            }
+            update.setProductCategoryCode(productCategoryService.defaultCodeFor(AccountType.FUTURES));
+            update.setRiskLevelOverride(null);
+            update.setExpectedReturnPct(null);
+            update.setAssetClass(null);
+        }
         update.setId(existing.getId());
         update.setFamilyId(existing.getFamilyId());
         normalizeLoanFields(update);
@@ -267,6 +290,12 @@ public class AccountService {
     private void normalizeLoanFields(Account account) {
         if (account.getType() != AccountType.LOAN) {
             account.setDefaultPaymentSourceAccountId(null);
+        }
+    }
+
+    private static void requireFuturesCurrency(Account account) {
+        if (account.getType() == AccountType.FUTURES && !"CNY".equals(account.getCurrency())) {
+            throw new IllegalArgumentException("期货账户目前仅支持人民币");
         }
     }
 

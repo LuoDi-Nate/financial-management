@@ -1,4 +1,9 @@
 <th:block xmlns:th="http://www.thymeleaf.org">
+  <a th:fragment="entryLink(account, started, css)" th:href="@{/accounts/{id}/futures-roll(id=${account.id})}"
+     th:class="${css}" data-futures-roll-link>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M7 14l4-4 4 4 6-7"/></svg>
+    <span th:text="${started or account.type.name() != 'FUTURES' ? '滚贴水账本' : '开启滚贴水'}"></span>
+  </a>
   <div th:fragment="metric(label, value)">
     <div class="kpi-eyebrow" th:text="${label}"></div>
     <div th:replace="~{accounts/_futures-roll :: amount(${value})}"></div>

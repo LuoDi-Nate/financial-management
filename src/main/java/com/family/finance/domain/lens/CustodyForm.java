@@ -45,7 +45,7 @@ public enum CustodyForm {
         if (cashRow) return LIQUID;
         return switch (type) {
             case CASH -> LIQUID;
-            case STOCK, CRYPTO, METAL -> SELF;
+            case STOCK, CRYPTO, METAL, FUTURES -> SELF;
             case WEALTH, FUND -> liquidTag ? LIQUID : DELEGATED;   // 货基算随时可取,其余算交给产品(v1.30 基金账户同理财)
             case PROPERTY, INSURANCE -> PARKED;
             case OTHER -> PARKED;                            // 兜底类型:语义上什么都不承诺

@@ -25,12 +25,48 @@ module.exports = {
     baseline = execFileSync('mysqldump', ['--no-tablespaces', '--single-transaction', '--skip-lock-tables',
       `--ignore-table=${name}.llm_test_meter`, ...args], { maxBuffer: 16 * 1024 * 1024 });
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    const wizard = '#account-wizard form';
+    const fund = '[data-roll-fund]';
+    await ui.goto('/accounts/new');
+    await ui.fillByName('displayName', '合成期货账户', wizard);
+    await ui.pickLsel('type', 'FUTURES', wizard);
+    await ui.assert(await ui.page.locator(`${wizard} select:not([data-lsel])`).count() === 0, '建户下拉全部采用自研控件');
+    await ui.click(`${wizard} button.btn-ink`, '在通用表单创建期货账户');
+    const account = db.num("SELECT id FROM account WHERE family_id=1 AND type='FUTURES' AND display_name='合成期货账户'");
+    await ui.assert(account > 0, '保存为独立期货类型');
+    const futuresLink = `[data-futures-roll-link][href="/accounts/${account}/futures-roll"]:visible`;
+    await ui.goto('/accounts?type=FUTURES');
+    await ui.visible(futuresLink, '桌面账户行可开启滚贴水');
+    await ui.assert(await ui.page.locator(futuresLink).innerText() === '开启滚贴水', '未开始时显示开启操作');
+    await ui.page.setViewportSize({ width: 390, height: 844 });
+    await ui.visible(futuresLink, '手机账户行可开启滚贴水');
+    await ui.click(futuresLink, '从手机账户行打开期货起算表单');
+    await ui.assert(await ui.page.locator(`${fund} select[name=fundingMethod]`).inputValue() === 'direct', '默认直接录入');
+    await ui.assert(await ui.page.locator(`${fund} [data-funding-field=source]`).isHidden(), '默认隐藏划转账户');
+    await ui.assert(await ui.page.locator(`${fund} [data-funding-field=existing]`).isHidden(), '默认隐藏已记划转');
+    const transfersBefore = db.num('SELECT COUNT(*) FROM transfer');
+    await ui.fillByName('amount', 700000, fund);
+    await ui.click('button[value=fund]', '直接录入 70 万开启滚贴水');
+    await ui.visible('[data-flash-ok]', '直接开启成功');
+    await ui.seesText('700,000.00', '直接开户金额显示在摘要');
+    const balance = `SELECT end_balance FROM period_snapshot s JOIN period p ON p.id=s.period_id WHERE s.account_id=${account} AND '${date}' BETWEEN p.period_start AND p.period_end`;
+    await ui.assert(db.num(balance) === 700000, '首次金额进入通用余额快照');
+    await ui.assert(db.num('SELECT COUNT(*) FROM transfer') === transfersBefore, '直接录入未生成划转');
+    await ui.assert(db.num(`SELECT COUNT(*) FROM cash_flow WHERE account_id=${account}`) === 0, '初始资本未记为账户收入');
+    await ui.goto('/accounts?type=FUTURES');
+    await ui.assert(await ui.page.locator(futuresLink).innerText() === '滚贴水账本', '保存后入口显示账本');
+    await ui.page.setViewportSize({ width: 1440, height: 900 });
     await ui.goto('/accounts/7');
     await ui.click('[data-futures-roll-link]', '从账户详情进入');
     await ui.click('button[value=enable]', '启用账本');
-    const fund = '[data-roll-fund]';
+    await ui.pickLsel('fundingMethod', 'transfer', fund);
     await ui.fillByName('amount', 700000, fund);
-    await ui.pickLsel('source', 1, fund);
+    const source = db.num(`SELECT a.id FROM account a JOIN period_snapshot s ON s.account_id=a.id
+      JOIN period p ON p.id=s.period_id AND p.family_id=a.family_id
+      WHERE a.family_id=1 AND a.id<>7 AND a.type='CASH' AND a.currency='CNY' AND a.archived_at IS NULL
+      AND s.end_balance >= 700000 AND '${date}' BETWEEN p.period_start AND p.period_end
+      ORDER BY a.id LIMIT 1`);
+    if (!await ui.pickLsel('source', source, fund)) throw new Error('找不到合成划转来源');
     await ui.click('button[value=fund]', '经通用划转登记起算资金');
     await ui.visible('[data-flash-ok]', '资金保存成功');
     await ui.seesText('700,000.00', '无仓位时显示起算权益');
@@ -86,6 +122,40 @@ module.exports = {
     await ui.assert(await ui.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '手机页面无横向溢出');
     await ui.assert(await ui.page.locator('#positions [data-roll-group]').count() === 2, '手机显示两组持仓');
     if (process.env.FUTURES_SCREENSHOT) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT, fullPage: true });
+
+    await ui.page.setViewportSize({ width: 1440, height: 900 });
+    await ui.goto('/accounts/7/edit');
+    await ui.pickLsel('type', 'FUTURES');
+    await ui.click('input[name=confirmFuturesConversion]', '确认将已有账户转换为期货类型');
+    await ui.click('form[action="/accounts/7/edit"] button.btn-ink', '保存账户类型');
+    await ui.assert(db.num("SELECT COUNT(*) FROM account WHERE id=7 AND type='FUTURES'") === 1, '转换沿用原账户标识');
+    await ui.assert(db.num(sql) === 704000, '转换保留已采用的余额');
+    await ui.goto('/accounts?type=FUTURES');
+    await ui.click('[data-futures-roll-link][href="/accounts/7/futures-roll"]:visible', '转换后从账户簿打开原账本');
+    await ui.assert(await ui.page.locator('#positions [data-roll-group]').count() === 2, '转换保留原有两组仓位');
+
+    const recorded = db.num(`SELECT a.id FROM account a JOIN period_snapshot s ON s.account_id=a.id
+      JOIN period p ON p.id=s.period_id AND p.family_id=a.family_id
+      WHERE a.family_id=1 AND a.id<>7 AND a.id<>${source} AND a.currency='CNY' AND a.archived_at IS NULL
+      AND a.type IN ('CASH','STOCK','WEALTH','OTHER') AND '${date}' BETWEEN p.period_start AND p.period_end
+      AND NOT EXISTS(SELECT 1 FROM stock_holding h WHERE h.account_id=a.id AND h.archived_at IS NULL)
+      AND NOT EXISTS(SELECT 1 FROM broker_link b WHERE b.account_id=a.id AND b.enabled=1)
+      ORDER BY a.id LIMIT 1`);
+    if (!(recorded > 0)) throw new Error('找不到有余额且可转换的合成账户');
+    await ui.goto(`/accounts/${recorded}/edit`);
+    await ui.pickLsel('type', 'FUTURES');
+    await ui.click('input[name=confirmFuturesConversion]', '确认转换另一个已有余额的账户');
+    await ui.click(`form[action="/accounts/${recorded}/edit"] button.btn-ink`, '保存已有余额的期货账户');
+    if (!await ui.assert(db.num(`SELECT COUNT(*) FROM account WHERE id=${recorded} AND type='FUTURES'`) === 1,
+      '已有余额的账户转换成功')) throw new Error('已有余额的账户转换失败');
+    const sourceBalance = balance.replace(`s.account_id=${account} `, `s.account_id=${recorded} `);
+    const alreadyRecorded = db.num(sourceBalance);
+    await ui.goto('/accounts?type=FUTURES');
+    await ui.click(`[data-futures-roll-link][href="/accounts/${recorded}/futures-roll"]:visible`, '开启已有余额的账户');
+    await ui.fillByName('amount', 500000, fund);
+    await ui.click('button[value=fund]', '仅登记策略起点');
+    await ui.visible('[data-flash-ok]', '已有余额的策略起点保存成功');
+    await ui.assert(db.num(sourceBalance) === alreadyRecorded, '策略起点保留已有余额');
   },
   async cleanup() {
     if (baseline) {

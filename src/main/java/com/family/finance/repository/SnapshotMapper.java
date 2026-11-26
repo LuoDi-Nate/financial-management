@@ -14,6 +14,12 @@ import java.util.Optional;
 
 @Mapper
 public interface SnapshotMapper {
+    @Select("""
+            SELECT EXISTS(SELECT 1 FROM period_snapshot ps JOIN period p ON p.id=ps.period_id
+            WHERE p.family_id=#{familyId} AND ps.account_id=#{accountId})
+            """)
+    boolean hasForAccount(@Param("familyId") long familyId, @Param("accountId") long accountId);
+
 
     /**
      * v0.3 FR-50c · 应急储备 PV · 按账户 type 过滤求 end_balance 之和。

@@ -18,6 +18,7 @@
   </section>
 
   <form th:action="@{/accounts/{id}/edit(id=${account.id})}" method="post" class="paper-card p-8">
+    <p th:if="${accountFormError}" class="num-neg mb-3" role="alert" th:text="${accountFormError}"></p>
     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
     <input type="hidden" name="templateId" th:value="${account.templateId}">
 
@@ -29,7 +30,7 @@
 
       <div>
         <label class="field-label">类型</label>
-        <select name="type" data-searchable class="field-input bg-transparent">
+        <select name="type" data-lsel class="field-input bg-transparent" th:attr="data-original-type=${account.type.name()}">
           <option th:each="t : ${types}" th:value="${t}" th:selected="${t == account.type}"
                   th:text="${t.label} + ' (' + ${t.name()} + ')'">现金 (CASH)</option>
         </select>
@@ -37,11 +38,16 @@
 
       <div>
         <label class="field-label">币种</label>
-        <select name="currency" class="field-input bg-transparent">
+        <select name="currency" data-lsel class="field-input bg-transparent">
           <option th:each="c : ${currencies}" th:value="${c}" th:selected="${c == account.currency}"
                   th:text="${c == 'CNY' ? '人民币 (CNY)' : (c == 'USD' ? '美元 (USD)' : (c == 'HKD' ? '港币 (HKD)' : c))}">人民币 (CNY)</option>
         </select>
       </div>
+
+      <label class="hidden md:col-span-2" data-confirm-futures>
+        <input type="checkbox" name="confirmFuturesConversion" value="true" disabled>
+        确认转换为期货账户，沿用已有账期余额、划转和滚贴水账本。
+      </label>
 
       <div>
         <label class="field-label">主理人</label>
@@ -294,7 +300,25 @@
 </main>
 
 <footer th:replace="~{fragments/layout :: footer}"></footer>
+<script th:src="@{/js/lens-select.js(v=${buildVersion})}"></script>
 <script th:inline="none">
+(function(){
+  var type = document.querySelector('select[name=type]');
+  var currency = document.querySelector('select[name=currency]');
+  var confirm = document.querySelector('[data-confirm-futures]');
+  function sync(){
+    var futures = type.value === 'FUTURES';
+    Array.from(currency.options).forEach(function(option){ option.disabled = futures && option.value !== 'CNY'; });
+    if(futures) currency.value = 'CNY';
+    currency.dispatchEvent(new Event('change'));
+    var converting = futures && type.dataset.originalType !== 'FUTURES';
+    confirm.classList.toggle('hidden', !converting);
+    confirm.firstElementChild.disabled = !converting;
+    confirm.firstElementChild.required = converting;
+  }
+  type.addEventListener('change', sync);
+  sync();
+})();
 (function(){
   var sel = document.querySelector('select[name=type]');
   var box = document.getElementById('insuranceFields');

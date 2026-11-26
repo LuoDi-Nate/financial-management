@@ -42,6 +42,12 @@ public interface FuturesRollMapper {
     List<Long> enabledAccounts(@Param("familyId") long familyId);
 
     @Select("""
+            SELECT account_id FROM futures_roll_book
+            WHERE family_id=#{familyId} AND JSON_UNQUOTE(JSON_EXTRACT(book_json, '$.start')) <> 'null'
+            """)
+    List<Long> startedAccounts(@Param("familyId") long familyId);
+
+    @Select("""
             SELECT trade_date, market_json FROM futures_roll_market_day
             WHERE trade_date BETWEEN #{from} AND #{to} ORDER BY trade_date
             """)

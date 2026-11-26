@@ -27,7 +27,8 @@ class AccountOrderTest {
                 mock(com.family.finance.service.member.MemberDirectory.class), mock(com.family.finance.repository.PeriodMapper.class),
                 mock(com.family.finance.repository.SnapshotMapper.class), mock(AuditLogService.class),
                 mock(com.family.finance.service.fixedflow.FixedFlowService.class), mock(ProductCategoryService.class),
-                mock(com.family.finance.repository.FxMapper.class), mock(com.family.finance.repository.FamilyMapper.class));
+                mock(com.family.finance.repository.FxMapper.class), mock(com.family.finance.repository.FamilyMapper.class),
+                mock(com.family.finance.repository.StockHoldingMapper.class), mock(com.family.finance.repository.BrokerLinkMapper.class));
         when(accounts.findActiveByFamily(1L)).thenReturn(List.of(
                 Account.builder().id(5L).familyId(1L).build(), Account.builder().id(6L).familyId(1L).build(),
                 Account.builder().id(7L).familyId(1L).build()));

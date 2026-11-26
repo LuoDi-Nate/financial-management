@@ -44,6 +44,7 @@ public final class RiskLevels {
         return switch (type) {
             case CASH -> "CASH_DEPOSIT";
             case STOCK -> "A_STOCK";
+            case FUTURES -> "FUTURES";
             case WEALTH -> "BANK_WEALTH";
             case FUND -> "MIXED_FUND";             // v1.30 · 与 ProductCategoryService 的默认类目一致
             case LOAN -> "LIABILITY";

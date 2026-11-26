@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 java=src/main/java/com/family/finance
 shells=(deploy/deploy.sh deploy/_deploy-macos.sh docker/clean-dev-data.sh)
 rg -q 'CREATE TABLE futures_roll_book' db/migration/V82__futures_roll_ledger.sql
+rg -q "'FUTURES'" db/migration/V83__futures_account_type.sql
+rg -q "WHERE type = 'FUTURES'" db/rollback/v1.44.sql
 rg -q 'family_id=#\{familyId\} AND account_id=#\{accountId\} AND revision=#\{revision\}' "$java/repository/FuturesRollMapper.java"
 rg -q 'futures_roll_book' "$java/service/trash/AccountTrashSpec.java"
 rg -q 'futures_roll_books.csv' "$java/service/export/CsvExportService.java"
@@ -14,8 +16,8 @@ rg -q 'data-roll-entry' src/main/resources/templates/entry/index.html
 node --check scripts/e2e/flows/64-futures-roll.cjs
 node --check preview/v1.44/futures-account.js
 node --check preview/v1.44/futures-roll.js
-if rg -n --pcre2 '<datalist\b|<select\b(?![^>]*\bdata-lsel\b)' src/main/resources/templates/accounts/futures-roll.html; then
-  echo '期货滚贴水账本的下拉须使用 data-lsel' >&2
+if rg -n --pcre2 '<datalist\b|<select\b(?![^>]*\bdata-lsel\b)' src/main/resources/templates/accounts/{futures-roll,_template-wizard}.html; then
+  echo '建户与滚贴水表单的下拉须使用 data-lsel' >&2
   exit 1
 fi
 echo 'PASS v1.44: schema, scope, export, trash, cleanup, entry and browser guards'

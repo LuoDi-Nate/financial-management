@@ -10,7 +10,7 @@
     <a th:href="@{/accounts/{id}(id=${v.account.id})}" th:text="${v.account.displayName}"></a>
   </div>
   <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
-    <h1 class="font-display text-3xl text-ink">滚贴水账本</h1>
+    <h1 class="font-display text-3xl text-ink" th:text="${v.account.type.name() == 'FUTURES' and v.book.start == null ? '开启滚贴水' : '滚贴水账本'}">滚贴水账本</h1>
     <a th:href="@{/entry(account=${v.account.id})}" class="btn-paper">本期填报</a>
   </div>
   <p th:if="${flashOk}" class="text-forest mb-4" data-flash-ok th:text="${flashOk}"></p>
@@ -25,25 +25,30 @@
     </div>
     <p class="text-sm text-ink-soft mt-3" th:if="${v.book.start != null}" th:text="${v.risk}"></p>
   </section>
-  <section th:if="${v.revision == 0}" class="border-t border-rule py-5">
+  <section th:if="${v.revision == 0 and v.account.type.name() != 'FUTURES'}" class="border-t border-rule py-5">
     <form th:action="@{${path}}" method="post">
       <button class="btn-ink" name="action" value="enable">启用滚贴水账本</button>
     </form>
   </section>
-  <th:block th:if="${v.revision > 0}">
+  <th:block th:if="${v.revision > 0 or v.account.type.name() == 'FUTURES'}">
     <details class="border-t border-rule py-4" id="funding" th:open="${v.book.start == null}">
       <summary class="font-display text-lg cursor-pointer" th:text="${v.book.start == null ? '登记起算资金' : '出入金与划转'}"></summary>
-      <form th:action="@{${path}}" method="post" class="mt-4" data-roll-fund>
+      <form th:action="@{${path}}" method="post" class="mt-4" data-roll-fund th:attr="data-opening=${v.book.start == null}">
         <input type="hidden" name="revision" th:value="${v.revision}">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <label><span th:text="${v.book.start == null ? '起算日' : '到账日'}"></span><input class="field-input w-full" name="date" type="date" th:value="${today}" th:max="${today}" required></label>
-          <label><span th:text="${v.book.start == null ? '初始金额（元）' : '金额（元）'}"></span><input class="field-input w-full" name="amount" type="number" min="0" step="0.01" data-priv="amount"></label>
-          <div><label class="field-label" for="roll-funding-source" th:text="${v.book.start == null ? '划转账户（选填）' : '划转账户'}"></label><select id="roll-funding-source" class="field-input w-full" name="source" data-lsel><option value="">请选择</option><option th:each="a : ${v.sources}" th:value="${a.id}" th:text="${a.displayName}"></option></select></div>
-          <div><label class="field-label" for="roll-funding-existing" th:text="${v.book.start == null ? '已记划转（选填）' : '已记划转'}"></label><select id="roll-funding-existing" class="field-input w-full" name="existing" data-lsel><option value="">请选择</option><option th:each="f : ${v.funding}" th:value="${f.id}" th:text="${f.date + (f.amount.signum() >= 0 ? ' · 转入 #' : ' · 转出 #') + f.id}"></option></select></div>
+          <div><label class="field-label" for="roll-funding-method">资金录入方式</label><select id="roll-funding-method" name="fundingMethod" data-funding-method data-lsel>
+            <option th:if="${v.book.start == null}" value="direct">直接录入</option>
+            <option value="transfer">新增账户间划转</option>
+            <option value="existing">关联已记划转</option>
+          </select></div>
+          <label data-funding-field="amount"><span th:text="${v.book.start == null ? '初始金额（元）' : '金额（元）'}"></span><input class="field-input w-full" name="amount" type="number" min="0" step="0.01" data-priv="amount"></label>
+          <div data-funding-field="source"><label class="field-label" for="roll-funding-source">划转账户</label><select id="roll-funding-source" class="field-input w-full" name="source" data-lsel><option value="">请选择</option><option th:each="a : ${v.sources}" th:value="${a.id}" th:text="${a.displayName}"></option></select></div>
+          <div data-funding-field="existing"><label class="field-label" for="roll-funding-existing">已记划转</label><select id="roll-funding-existing" class="field-input w-full" name="existing" data-lsel><option value="">请选择</option><option th:each="f : ${v.funding}" th:value="${f.id}" th:text="${f.date + (f.amount.signum() >= 0 ? ' · 转入 #' : ' · 转出 #') + f.id}"></option></select></div>
         </div>
-        <p th:if="${v.book.start == null}" class="text-sm text-ink-soft mt-2">可直接填写初始金额。需要登记或关联账户间划转时，再选择划转账户或已记划转。期货账户的本期余额可在填报页确认。</p>
+        <p th:if="${v.book.start == null and v.account.type.name() == 'FUTURES'}" class="text-sm text-ink-soft mt-2">首次录入余额请选进行期内的日期。已有余额时，初始金额只作为账本起点。</p>
         <label th:if="${v.book.start != null}" class="inline-flex gap-2 mt-3"><input type="checkbox" name="outgoing" value="true">出金</label>
-        <div class="mt-3"><button class="btn-ink" name="action" value="fund">保存资金记录</button></div>
+        <div class="mt-3"><button class="btn-ink" name="action" value="fund" th:text="${v.book.start == null ? '开启滚贴水' : '保存资金记录'}"></button></div>
       </form>
       <dl th:if="${v.book.start != null}" class="mt-4 text-sm">
         <div class="flex justify-between border-t border-rule py-2 gap-2"><dt>起算权益 · <span th:text="${v.book.start}"></span></dt><dd th:replace="~{accounts/_futures-roll :: amount(${v.book.openingEquity})}"></dd></div>
@@ -197,6 +202,21 @@
 </main>
 <script th:src="@{/js/lens-select.js(v=${buildVersion})}"></script>
 <script>
+  document.querySelectorAll('[data-roll-fund]').forEach(form => {
+    const method = form.querySelector('[data-funding-method]');
+    const requiredFields = {direct: ['amount'], transfer: ['amount', 'source'], existing: ['existing']};
+    function syncFunding() {
+      form.querySelectorAll('[data-funding-field]').forEach(field => {
+        const active = requiredFields[method.value].includes(field.dataset.fundingField);
+        field.hidden = !active;
+        const input = field.querySelector('input, select');
+        input.disabled = !active;
+        input.required = active;
+      });
+    }
+    method.addEventListener('change', syncFunding);
+    syncFunding();
+  });
   document.querySelectorAll('[data-roll-candidate]').forEach(select => {
     const target = select.form.elements.namedItem('target');
     select.addEventListener('change', () => {
