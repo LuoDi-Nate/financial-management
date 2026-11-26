@@ -180,6 +180,10 @@ ACC_B="$(db "SELECT id FROM account WHERE family_id=$FAM AND type='CASH' AND arc
 echo "  开账期=$OPEN_PID · A=$ACC_A · B=$ACC_B"
 cfB="$(db "SELECT COUNT(*) FROM cash_flow WHERE period_id=$OPEN_PID AND account_id=$ACC_A")"      # 基线已有(快照/还原模型:用增量断言)
 trB="$(db "SELECT COUNT(*) FROM transfer WHERE period_id=$OPEN_PID AND from_account_id=$ACC_A")"
+manualFlowCount() { db "SELECT COUNT(*) FROM cash_flow WHERE period_id=$OPEN_PID AND account_id=$ACC_A AND source_tag='MANUAL'"; }
+manualTransferCount() { db "SELECT COUNT(*) FROM transfer WHERE period_id=$OPEN_PID AND from_account_id=$ACC_A AND to_account_id=$ACC_B AND source_tag='MANUAL'"; }
+manualFlowBase="$(manualFlowCount)"
+manualTransferBase="$(manualTransferCount)"
 POSTcode "/entry/$ACC_A/balance"   --data-urlencode "periodId=$OPEN_PID" --data-urlencode "newBalance=10000" >/dev/null
 POSTcode "/entry/$ACC_B/balance"   --data-urlencode "periodId=$OPEN_PID" --data-urlencode "newBalance=5000"  >/dev/null
 POSTcode "/entry/$ACC_A/cash-flow" --data-urlencode "periodId=$OPEN_PID" --data-urlencode "kind=INCOME"  --data-urlencode "categoryCode=salary"      --data-urlencode "amount=3000" >/dev/null
@@ -200,9 +204,9 @@ section "主线 14 · 流水来源标签(改数据 · 手填三种流水 → DB 
 eq "来源-手填余额落 MANUAL" \
    "$(db "SELECT source_tag FROM period_snapshot WHERE period_id=$OPEN_PID AND account_id=$ACC_A")" "MANUAL"
 eq "来源-手填收支落 MANUAL(刚写的 2 条)" \
-   "$(db "SELECT COUNT(*) FROM cash_flow WHERE period_id=$OPEN_PID AND account_id=$ACC_A AND source_tag='MANUAL'")" "2"
+   "$(( $(manualFlowCount) - manualFlowBase ))" "2"
 eq "来源-手填划转落 MANUAL(刚写的 1 条)" \
-   "$(db "SELECT COUNT(*) FROM transfer WHERE period_id=$OPEN_PID AND from_account_id=$ACC_A AND to_account_id=$ACC_B AND source_tag='MANUAL'")" "1"
+   "$(( $(manualTransferCount) - manualTransferBase ))" "1"
 # 维护者定:历史不回填。这条守的是「V56 没有偷偷把老数据说成手填」——
 # 断言仍有 UNKNOWN 存量,而不是断言"全都是 UNKNOWN"(主线 1 刚写的那几条本来就该是 MANUAL)。
 # 不用脚本里那个 ge():它的参数位是 ($2,$3) 而不是 ($1,$2),全脚本没人调过,照直觉调会静默判错。
