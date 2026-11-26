@@ -14,9 +14,10 @@ rg -q 'entry.submitBalance\(' "$java/service/futures/FuturesRollService.java"
 rg -q 'entry.addTransfer\(' "$java/service/futures/FuturesRollService.java"
 rg -q 'data-roll-entry' src/main/resources/templates/entry/index.html
 node --check scripts/e2e/flows/64-futures-roll.cjs
+node --check src/main/resources/static/js/futures-roll.js
 node --check preview/v1.44/futures-account.js
 node --check preview/v1.44/futures-roll.js
-if rg -n --pcre2 '<datalist\b|<select\b(?![^>]*\bdata-lsel\b)' src/main/resources/templates/accounts/{futures-roll,_template-wizard}.html; then
+if rg -n --pcre2 '<datalist\b|<select\b(?![^>]*\bdata-lsel\b)' src/main/resources/templates/accounts/{futures-roll,_futures-roll,_template-wizard}.html; then
   echo '建户与滚贴水表单的下拉须使用 data-lsel' >&2
   exit 1
 fi

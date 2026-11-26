@@ -260,12 +260,25 @@ public class FuturesRollService {
     public void open(long family, long id, long revision, Product product, Cycle cycle, Trade trade) {
         if (product == null || cycle == null || trade.kind().exits()) throw new IllegalArgumentException("请选择标的及滚动周期");
         edit(family, id, revision, book -> {
-            validateTrade(book, product, trade);
+            past(trade.date());
+            var choice = market.contracts(product, trade.date()).contracts().stream()
+                    .filter(q -> q.code().equals(trade.contract())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("请选择该交易日的可用合约，缺少行情时请先补拉"));
+            Trade opening = openingTrade(trade, choice);
+            validateTrade(book, product, opening);
             var groups = new ArrayList<>(book.groups());
             if (groups.size() >= 100) throw new IllegalArgumentException("已到仓位组数上限");
-            groups.add(new Group(UUID.randomUUID().toString(), product, cycle, List.of(trade), null));
+            groups.add(new Group(UUID.randomUUID().toString(), product, cycle, List.of(opening), null));
             return book.withGroups(groups);
         });
+    }
+
+    static Trade openingTrade(Trade trade, FuturesRollMarket.ContractChoice choice) {
+        if (trade.kind() != Kind.BASELINE) return trade;
+        BigDecimal price = trade.price() == null ? choice.settlement() : trade.price();
+        if (price == null) throw new IllegalArgumentException("该日结算价暂缺，请填写起算结算价");
+        return new Trade(trade.id(), trade.kind(), trade.contract(), trade.date(), trade.lots(), price,
+                null, null, trade.referenceMargin());
     }
 
     @Transactional
@@ -373,7 +386,7 @@ public class FuturesRollService {
         return requireAccount(family, id);
     }
 
-    Account requireAccount(long family, long id) {
+    public Account requireAccount(long family, long id) {
         return accounts.findById(family, id).filter(FuturesRollService::supports)
                 .orElseThrow(() -> new IllegalArgumentException("请选择可用的人民币账户"));
     }

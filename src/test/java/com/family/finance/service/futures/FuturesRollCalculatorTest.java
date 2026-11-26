@@ -84,6 +84,35 @@ class FuturesRollCalculatorTest {
         assertThat(FuturesRollMarket.parseTencent(json, body, "sh000852", START, NEXT)).isEmpty();
     }
 
+    @Test
+    void ranksLatestEligibleContractsAndOnlySuppliesSettlementOnMatchingDate() {
+        var quotes = Map.of(
+                "IC2611", new Quote("IC2611", null, decimal("6000"), null, 500L, 600L),
+                "IC2612", new Quote("IC2612", null, decimal("6010"), null, 50L, 60L),
+                "IC2703", new Quote("IC2703", null, decimal("6020"), null, 50L, 70L),
+                "IM2612", new Quote("IM2612", null, decimal("6030"), null, 300L, 400L));
+        var days = Map.of(START, new MarketDay(START, quotes, Map.of()));
+
+        var exact = FuturesRollMarket.choices(Product.IC, START, days);
+        assertThat(exact.contracts()).extracting(FuturesRollMarket.ContractChoice::label)
+                .containsExactly("IC2703 · 主力", "IC2612 · 次主力");
+        assertThat(exact.contracts().getFirst().settlement()).isEqualByComparingTo("6020");
+        var previous = FuturesRollMarket.choices(Product.IC, NEXT, days);
+        assertThat(previous.quoteDate()).isEqualTo(START);
+        assertThat(previous.contracts()).allSatisfy(candidate -> assertThat(candidate.settlement()).isNull());
+    }
+
+    @Test
+    void onlyAnExistingPositionCanUseTheMarketSettlementAsItsOpeningPrice() {
+        var choice = new FuturesRollMarket.ContractChoice("IC2612", "IC2612", decimal("6020"));
+        var opening = trade(Kind.OPEN, "IC2612", START, 1, null, "20", "6050", "240000");
+        assertThat(FuturesRollService.openingTrade(opening, choice)).isEqualTo(opening);
+        var baseline = trade(Kind.BASELINE, "IC2612", START, 1, null, null, null, "240000");
+        var filled = FuturesRollService.openingTrade(baseline, choice);
+        assertThat(filled.price()).isEqualByComparingTo("6020");
+        assertThat(filled.referenceMargin()).isEqualByComparingTo("240000");
+    }
+
     private static Trade trade(Kind kind, String code, LocalDate day, int lots, String price, String fee,
                                String index, String margin) {
         return new Trade(code + day + kind, kind, code, day, lots, decimal(price), decimal(fee), decimal(index), decimal(margin));

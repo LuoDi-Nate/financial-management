@@ -4,6 +4,7 @@ import com.family.finance.domain.stock.Market;
 import com.family.finance.repository.StockHoldingMapper;
 import com.family.finance.repository.StockHoldingMapper.TickerMarket;
 import com.family.finance.service.config.FamilyConfigService;
+import com.family.finance.service.futures.FuturesRollMarket;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +40,7 @@ class StockPriceSchedulerTest {
     private StockPriceFetcher fetcher;
     private FamilyConfigService configService;
     private AccountValuationService valuationService;
+    private FuturesRollMarket futures;
     private StockPriceScheduler scheduler;
 
     @BeforeEach
@@ -47,8 +49,9 @@ class StockPriceSchedulerTest {
         fetcher = mock(StockPriceFetcher.class);
         configService = mock(FamilyConfigService.class);
         valuationService = mock(AccountValuationService.class);
+        futures = mock(FuturesRollMarket.class);
         scheduler = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService,
-                org.mockito.Mockito.mock(com.family.finance.service.fund.FundNavService.class));
+                mock(com.family.finance.service.fund.FundNavService.class), futures);
 
         // 默认开启,有持仓
         when(configService.getBoolean(eq(1L), eq(FamilyConfigService.K_STOCK_ENABLED), any(Boolean.class)))
@@ -60,7 +63,7 @@ class StockPriceSchedulerTest {
     @Test
     void cronRun_syncsFundsBeforeValuation() {
         var funds = org.mockito.Mockito.mock(com.family.finance.service.fund.FundNavService.class);
-        var s = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService, funds);
+        var s = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService, funds, futures);
         when(holdingMapper.findDistinctAutoTickersByMarket("US")).thenReturn(List.of(new TickerMarket("BABA", "US")));
 
         s.fetchUsStocks();
@@ -74,7 +77,7 @@ class StockPriceSchedulerTest {
     void cronRun_fundSyncFailure_doesNotBlockValuation() {
         var funds = org.mockito.Mockito.mock(com.family.finance.service.fund.FundNavService.class);
         org.mockito.Mockito.doThrow(new RuntimeException("eastmoney down")).when(funds).refreshAllFamilies();
-        var s = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService, funds);
+        var s = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService, funds, futures);
 
         s.fetchCrypto();
 
@@ -102,10 +105,21 @@ class StockPriceSchedulerTest {
 
         scheduler.fetchCnStocks();
 
+        verify(futures).refreshRecent();
         verify(valuationService).refreshAllForFamily(
             eq(1L),
             eq(AccountValuationService.TriggerKind.CRON),
             eq(null));
+    }
+
+    @Test
+    void cnRefreshStillUpdatesBalancesWhenFuturesSourceFails() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("source down")).when(futures).refreshRecent();
+
+        scheduler.fetchCnStocks();
+
+        verify(futures).refreshRecent();
+        verify(valuationService).refreshAllForFamily(1L, AccountValuationService.TriggerKind.CRON, null);
     }
 
     @Test

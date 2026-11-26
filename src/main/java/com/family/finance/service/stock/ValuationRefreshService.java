@@ -41,6 +41,7 @@ public class ValuationRefreshService {
                 log.warn("refresh · fetchMarket failed · market={}: {}", mk, e.toString());
             }
         }
+        scheduler.refreshFuturesQuotes();
         FundNavService.Report funds;
         try {
             funds = fundNavService.refresh(familyId, FundNavService.BUTTON_THROTTLE);

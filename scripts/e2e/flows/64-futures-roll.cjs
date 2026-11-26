@@ -25,6 +25,13 @@ module.exports = {
     baseline = execFileSync('mysqldump', ['--no-tablespaces', '--single-transaction', '--skip-lock-tables',
       `--ignore-table=${name}.llm_test_meter`, ...args], { maxBuffer: 16 * 1024 * 1024 });
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    const [year, month] = date.split('-').map(Number);
+    const contractMonth = offset => new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(2, 7).replace('-', '');
+    const ic = `IC${contractMonth(1)}`, im = `IM${contractMonth(1)}`, next = `IC${contractMonth(4)}`;
+    const contracts = Object.fromEntries([[ic, 900], [next, 300], [im, 200]].map(([contract, volume]) =>
+      [contract, { contract, close: 6010, settlement: 6000, volume, openInterest: 1000 }]));
+    const quotes = JSON.stringify({ date, contracts, indices: { IC: 6030, IM: 6030 } });
+    execFileSync('mysql', args, { input: `REPLACE INTO futures_roll_market_day(trade_date, market_json) VALUES ('${date}', '${quotes}')` });
     const wizard = '#account-wizard form';
     const fund = '[data-roll-fund]';
     await ui.goto('/accounts/new');
@@ -71,37 +78,53 @@ module.exports = {
     await ui.visible('[data-flash-ok]', '资金保存成功');
     await ui.seesText('700,000.00', '无仓位时显示起算权益');
     const open = '[data-roll-open]';
-    for (const [product, cycle, contract, lots, margin] of [['IC','QUARTER','IC2612',2,240000], ['IM','MONTH','IM2612',1,160000]]) {
-      await ui.click('#open-roll > summary', '开仓一个滚贴水');
+    for (const [product, cycle, contract, lots, margin] of [['IC','QUARTER',ic,2,240000], ['IM','MONTH',im,1,160000]]) {
+      await ui.click('a:text-is("开仓一个滚贴水")', '开仓一个滚贴水');
       await ui.pickLsel('product', product, open);
       await ui.pickLsel('cycle', cycle, open);
-      await ui.fillByName('contract', contract, open);
+      await ui.page.waitForFunction(({ open, contract }) =>
+        document.querySelector(`${open} select[name=contract]`)?.options[0]?.value === contract, { open, contract });
+      await ui.assert(await ui.page.locator(`${open} select[name=contract]`).inputValue() === contract, '默认选择近期主力');
+      if (product === 'IC') {
+        await ui.assert((await ui.page.locator(`${open} select[name=contract] option`).allTextContents()).includes(`${next} · 次主力`), '显示次主力');
+        await ui.pickLsel('contract', next, open);
+      }
+      await ui.pickLsel('contract', contract, open);
       await ui.fillByName('lots', lots, open);
-      await ui.fillByName('price', 6000, open);
-      await ui.fillByName('fee', 0, open);
+      if (product === 'IC') {
+        await ui.assert(await ui.page.locator(`${open} input[name=price]`).evaluate(input => input.required && !input.value), '新成交要求实际均价');
+        await ui.fillByName('price', 6000, open);
+      } else {
+        await ui.pickLsel('kind', 'BASELINE', open);
+        await ui.assert(await ui.page.locator(`${open} input[name=price]`).evaluate(input => !input.required && input.placeholder === '6000'), '接入已有仓位可采用当日结算价');
+      }
+      if (product === 'IC') await ui.fillByName('fee', 0, open);
+      await ui.click(`${open} summary:has-text("补充数据")`, '打开补充数据');
       await ui.fillByName('margin', margin, open);
-      await ui.click('button[value=open]', '保存实际开仓');
+      await ui.click('button[value=open]', '保存滚贴水仓位');
       await ui.visible('[data-flash-ok]', '仓位保存成功');
     }
     await ui.assert(await ui.page.locator('[data-roll-group]').count() === 2, '两组仓位独立展示');
+    await ui.assert(await ui.page.locator('[data-roll-fund], [data-roll-settings], [data-roll-trade]').count() === 0, '总览不加载录入或设置表单');
+    await ui.click('a:text-is("记录与核对")', '进入记录与核对');
     const first = '[data-roll-group]:first-of-type';
     await ui.click(`${first} summary:has-text("安排下一期")`, '从 IC 仓位安排换月');
     const plan = `${first} [data-roll-plan]`;
     await ui.fillByName('lots', 2, plan);
     await ui.fillByName('targetLots', 2, plan);
-    await ui.fillByName('target', 'IC2703', plan);
+    await ui.fillByName('target', next, plan);
     await ui.fillByName('date', date, plan);
     await ui.fillByName('deadline', date, plan);
     await ui.click(`${first} button[value=plan]`, '保存换月安排');
     const trade = `${first} [data-roll-trade]`;
     await ui.click(`${first} summary:text-is("记成交")`, '进入 IC 成交');
     await ui.pickLsel('kind', 'CLOSE', trade);
-    await ui.fillByName('contract', 'IC2612', trade);
+    await ui.fillByName('contract', ic, trade);
     await ui.fillByName('price', 6020, trade);
     await ui.fillByName('fee', 0, trade);
     await ui.click(`${trade} button[value=trade]`, '录入部分平仓');
-    await ui.seesText('平 IC2612 余 1 手', '旧腿保留剩余手数');
-    await ui.seesText('开 IC2703 余 2 手', '新腿不受旧腿部分成交影响');
+    await ui.seesText(`平 ${ic} 余 1 手`, '旧腿保留剩余手数');
+    await ui.seesText(`开 ${next} 余 2 手`, '新腿不受旧腿部分成交影响');
     await ui.click('summary:text-is("登记券商结算单")', '打开结算单录入');
     const broker = '[data-roll-broker]';
     await ui.fillByName('date', date, broker);
@@ -115,6 +138,8 @@ module.exports = {
     await ui.click('button[value=adopt]', '采用券商权益');
     await ui.visible('[data-roll-adopted]', '显示采用回执');
     await ui.assert(db.num(sql) === 704000, '通用本期余额采用 704000');
+    await ui.click('a:text-is("总览")', '返回账户总览');
+    if (process.env.FUTURES_SCREENSHOT_DESKTOP) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT_DESKTOP, fullPage: true });
     await ui.click('a:has-text("看收盘价")', '切换收盘价展示');
     await ui.seesText('收盘观察', '页面标明收盘价格口径');
     await ui.assert(db.num(sql) === 704000, '行情口径切换不影响已记余额');

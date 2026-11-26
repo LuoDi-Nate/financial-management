@@ -6,7 +6,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.family.finance.repository.FuturesRollMapper;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -19,8 +18,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -50,10 +51,44 @@ public class FuturesRollMarket {
         return days;
     }
 
-    @Scheduled(cron = "0 20 16,18,21 * * MON-FRI", zone = "Asia/Shanghai")
     public void refreshRecent() {
         LocalDate today = today();
         refresh(today.minusDays(5), today);
+    }
+
+    public record ContractChoice(String code, String label, BigDecimal settlement) {}
+    public record ContractChoices(LocalDate quoteDate, List<ContractChoice> contracts) {}
+
+    public ContractChoices contracts(Product product, LocalDate date) {
+        if (product == null || date == null || date.isAfter(today()) || date.isBefore(today().minusYears(15))) {
+            throw new IllegalArgumentException("请选择标的和有效的交易日期");
+        }
+        return choices(product, date, load(date.minusDays(7), date));
+    }
+
+    static ContractChoices choices(Product product, LocalDate date, Map<LocalDate, MarketDay> history) {
+        Comparator<Quote> activity = Comparator.comparing(Quote::volume, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(Quote::openInterest, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(Quote::contract);
+        return history.values().stream().filter(day -> !day.date().isAfter(date))
+                .sorted(Comparator.comparing(MarketDay::date).reversed()).map(day -> {
+                    var quotes = day.contracts().values().stream().filter(q -> product.accepts(q.contract()))
+                            .filter(q -> {
+                                var expiry = FuturesRollCalculator.expiryReference(q.contract());
+                                return expiry.isAfter(date) || expiry.equals(date) && day.date().equals(date)
+                                        && q.volume() != null && q.volume() > 0;
+                            }).sorted(activity).toList();
+                    var options = new java.util.ArrayList<ContractChoice>();
+                    for (int i = 0; i < quotes.size(); i++) {
+                        Quote quote = quotes.get(i);
+                        String tag = quote.volume() == null || quote.volume() == 0 ? ""
+                                : i == 0 ? " · 主力" : i == 1 ? " · 次主力" : "";
+                        boolean sameDay = day.date().equals(date);
+                        options.add(new ContractChoice(quote.contract(), quote.contract() + tag,
+                                sameDay ? quote.settlement() : null));
+                    }
+                    return new ContractChoices(day.date(), List.copyOf(options));
+                }).filter(c -> !c.contracts().isEmpty()).findFirst().orElseGet(() -> new ContractChoices(null, List.of()));
     }
 
     public synchronized int refresh(LocalDate from, LocalDate to) {

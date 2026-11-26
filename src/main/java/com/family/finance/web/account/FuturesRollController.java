@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
@@ -37,8 +38,13 @@ public class FuturesRollController {
     @GetMapping
     public String page(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long id,
                        @RequestParam(defaultValue = "SETTLEMENT") Mode mode,
-                       @RequestParam(defaultValue = "all") String scope, Model model) {
+                       @RequestParam(defaultValue = "all") String scope,
+                       @RequestParam(defaultValue = "overview") String tab, Model model) {
         var view = service.view(me.getFamilyId(), id, mode);
+        String activeTab = view.book().start() == null ? "setup" : switch (tab) {
+            case "open", "records", "settings" -> tab;
+            default -> "overview";
+        };
         model.addAttribute("me", me);
         model.addAttribute("nav", nav.load(me));
         model.addAttribute("v", view);
@@ -47,6 +53,8 @@ public class FuturesRollController {
         model.addAttribute("cycles", Cycle.values());
         model.addAttribute("today", FuturesRollMarket.today());
         model.addAttribute("scope", scope);
+        model.addAttribute("tab", activeTab);
+        if ("open".equals(activeTab)) model.addAttribute("openingContracts", market.contracts(Product.IC, FuturesRollMarket.today()));
         model.addAttribute("profit", switch (scope) {
             case "day" -> view.daily();
             case "month" -> view.monthly();
@@ -55,10 +63,24 @@ public class FuturesRollController {
         return "accounts/futures-roll";
     }
 
+    @GetMapping("/contracts")
+    @ResponseBody
+    public FuturesRollMarket.ContractChoices contracts(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long id,
+                                                      @RequestParam Product product, @RequestParam LocalDate date) {
+        service.requireAccount(me.getFamilyId(), id);
+        return market.contracts(product, date);
+    }
+
     @PostMapping
     public String update(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long id,
                          @ModelAttribute Form form, BindingResult errors, RedirectAttributes flash) {
         long family = me.getFamilyId();
+        String returnTab = switch (form.action == null ? "" : form.action) {
+            case "trade", "plan", "broker", "adopt" -> "records";
+            case "preferences", "refresh" -> "settings";
+            case "open" -> "open";
+            default -> "overview";
+        };
         try {
             if (errors.hasErrors()) throw new IllegalArgumentException("请检查日期、金额及手数格式");
             String message = "已保存";
@@ -66,7 +88,10 @@ public class FuturesRollController {
                 case "enable" -> service.enable(family, id);
                 case "fund" -> service.fund(family, me.getMemberId(), id, form.revision, form.date,
                         form.amount, form.source, form.existing, form.outgoing);
-                case "open" -> service.open(family, id, form.revision, form.product, form.cycle, form.trade());
+                case "open" -> {
+                    service.open(family, id, form.revision, form.product, form.cycle, form.trade());
+                    returnTab = "overview";
+                }
                 case "trade" -> service.trade(family, id, form.revision, form.group, form.trade(), form.replaceId);
                 case "plan" -> service.plan(family, id, form.revision, form.group, code(form.contract), code(form.target),
                         form.deadline, form.date, form.lots, form.targetLots, sessions(form.sessions));
@@ -85,7 +110,7 @@ public class FuturesRollController {
         } catch (IllegalArgumentException ex) {
             flash.addFlashAttribute("flashErr", ex.getMessage());
         }
-        return "redirect:/accounts/" + id + "/futures-roll";
+        return "redirect:/accounts/" + id + "/futures-roll?tab=" + returnTab;
     }
 
     private static String code(String value) {

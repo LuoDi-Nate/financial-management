@@ -4,6 +4,7 @@ import com.family.finance.domain.stock.Market;
 import com.family.finance.repository.StockHoldingMapper;
 import com.family.finance.repository.StockHoldingMapper.TickerMarket;
 import com.family.finance.service.config.FamilyConfigService;
+import com.family.finance.service.futures.FuturesRollMarket;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -51,17 +52,20 @@ public class StockPriceScheduler {
      * 节流 30 分钟:早上 06:05 / 06:15、下午 16:10 / 16:20 / 16:30 各只真拉一次。
      */
     private final com.family.finance.service.fund.FundNavService fundNavService;
+    private final FuturesRollMarket futuresRollMarket;
 
     public StockPriceScheduler(StockHoldingMapper holdingMapper,
                                StockPriceFetcher fetcher,
                                FamilyConfigService configService,
                                AccountValuationService valuationService,
-                               com.family.finance.service.fund.FundNavService fundNavService) {
+                               com.family.finance.service.fund.FundNavService fundNavService,
+                               FuturesRollMarket futuresRollMarket) {
         this.holdingMapper = holdingMapper;
         this.fetcher = fetcher;
         this.configService = configService;
         this.valuationService = valuationService;
         this.fundNavService = fundNavService;
+        this.futuresRollMarket = futuresRollMarket;
         log.info("StockPriceScheduler initialized · enabled-source=DB(family_runtime_config.stock_fetch_enabled)");
     }
 
@@ -83,8 +87,21 @@ public class StockPriceScheduler {
     /** A 股 · 默认工作日 16:10 · cron 由 stock_cron_cn 配 */
     public void fetchCnStocks() {
         if (!isEnabled()) return;
-        int persisted = fetchMarket(Market.CN);
-        refreshValuationsAfterCron(Market.CN, persisted);
+        int persisted = 0;
+        try {
+            persisted = fetchMarket(Market.CN);
+        } finally {
+            refreshFuturesQuotes();
+            refreshValuationsAfterCron(Market.CN, persisted);
+        }
+    }
+
+    void refreshFuturesQuotes() {
+        try {
+            futuresRollMarket.refreshRecent();
+        } catch (RuntimeException e) {
+            log.warn("期货公共行情同步失败", e);
+        }
     }
 
     /** 港股 · 默认工作日 16:30 · cron 由 stock_cron_hk 配 */
