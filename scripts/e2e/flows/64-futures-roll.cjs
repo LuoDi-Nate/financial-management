@@ -30,15 +30,15 @@ module.exports = {
     await ui.click('button[value=enable]', '启用账本');
     const fund = '[data-roll-fund]';
     await ui.fillByName('amount', 700000, fund);
-    await ui.selectByName('source', 1, fund);
+    await ui.pickLsel('source', 1, fund);
     await ui.click('button[value=fund]', '经通用划转登记起算资金');
     await ui.visible('[data-flash-ok]', '资金保存成功');
     await ui.seesText('700,000.00', '无仓位时显示起算权益');
     const open = '[data-roll-open]';
     for (const [product, cycle, contract, lots, margin] of [['IC','QUARTER','IC2612',2,240000], ['IM','MONTH','IM2612',1,160000]]) {
       await ui.click('#open-roll > summary', '开仓一个滚贴水');
-      await ui.selectByName('product', product, open);
-      await ui.selectByName('cycle', cycle, open);
+      await ui.pickLsel('product', product, open);
+      await ui.pickLsel('cycle', cycle, open);
       await ui.fillByName('contract', contract, open);
       await ui.fillByName('lots', lots, open);
       await ui.fillByName('price', 6000, open);
@@ -59,7 +59,7 @@ module.exports = {
     await ui.click(`${first} button[value=plan]`, '保存换月安排');
     const trade = `${first} [data-roll-trade]`;
     await ui.click(`${first} summary:text-is("记成交")`, '进入 IC 成交');
-    await ui.selectByName('kind', 'CLOSE', trade);
+    await ui.pickLsel('kind', 'CLOSE', trade);
     await ui.fillByName('contract', 'IC2612', trade);
     await ui.fillByName('price', 6020, trade);
     await ui.fillByName('fee', 0, trade);

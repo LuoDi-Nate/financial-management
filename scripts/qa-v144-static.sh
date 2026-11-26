@@ -12,4 +12,10 @@ rg -q 'entry.submitBalance\(' "$java/service/futures/FuturesRollService.java"
 rg -q 'entry.addTransfer\(' "$java/service/futures/FuturesRollService.java"
 rg -q 'data-roll-entry' src/main/resources/templates/entry/index.html
 node --check scripts/e2e/flows/64-futures-roll.cjs
+node --check preview/v1.44/futures-account.js
+node --check preview/v1.44/futures-roll.js
+if rg -n --pcre2 '<datalist\b|<select\b(?![^>]*\bdata-lsel\b)' src/main/resources/templates/accounts/futures-roll.html; then
+  echo '期货滚贴水账本的下拉须使用 data-lsel' >&2
+  exit 1
+fi
 echo 'PASS v1.44: schema, scope, export, trash, cleanup, entry and browser guards'

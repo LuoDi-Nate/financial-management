@@ -36,12 +36,12 @@
       <form th:action="@{${path}}" method="post" class="mt-4" data-roll-fund>
         <input type="hidden" name="revision" th:value="${v.revision}">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-          <label>到账日<input class="field-input w-full" name="date" type="date" th:value="${today}" th:max="${today}" required></label>
-          <label>金额（元）<input class="field-input w-full" name="amount" type="number" min="0" step="0.01" data-priv="amount"></label>
-          <label>划转账户<select class="field-input w-full" name="source"><option value="">请选择</option><option th:each="a : ${v.sources}" th:value="${a.id}" th:text="${a.displayName}"></option></select></label>
-          <label>已记划转<select class="field-input w-full" name="existing"><option value="">请选择</option><option th:each="f : ${v.funding}" th:value="${f.id}" th:text="${f.date + (f.amount.signum() >= 0 ? ' · 转入 #' : ' · 转出 #') + f.id}"></option></select></label>
+          <label><span th:text="${v.book.start == null ? '起算日' : '到账日'}"></span><input class="field-input w-full" name="date" type="date" th:value="${today}" th:max="${today}" required></label>
+          <label><span th:text="${v.book.start == null ? '初始金额（元）' : '金额（元）'}"></span><input class="field-input w-full" name="amount" type="number" min="0" step="0.01" data-priv="amount"></label>
+          <div><label class="field-label" for="roll-funding-source" th:text="${v.book.start == null ? '划转账户（选填）' : '划转账户'}"></label><select id="roll-funding-source" class="field-input w-full" name="source" data-lsel><option value="">请选择</option><option th:each="a : ${v.sources}" th:value="${a.id}" th:text="${a.displayName}"></option></select></div>
+          <div><label class="field-label" for="roll-funding-existing" th:text="${v.book.start == null ? '已记划转（选填）' : '已记划转'}"></label><select id="roll-funding-existing" class="field-input w-full" name="existing" data-lsel><option value="">请选择</option><option th:each="f : ${v.funding}" th:value="${f.id}" th:text="${f.date + (f.amount.signum() >= 0 ? ' · 转入 #' : ' · 转出 #') + f.id}"></option></select></div>
         </div>
-        <p th:if="${v.book.start == null}" class="text-sm text-ink-soft mt-2">已在通用账户记过余额时，可只填同日券商权益作为起点。新入金请选择划转账户，已有划转可直接关联。</p>
+        <p th:if="${v.book.start == null}" class="text-sm text-ink-soft mt-2">可直接填写初始金额。需要登记或关联账户间划转时，再选择划转账户或已记划转。期货账户的本期余额可在填报页确认。</p>
         <label th:if="${v.book.start != null}" class="inline-flex gap-2 mt-3"><input type="checkbox" name="outgoing" value="true">出金</label>
         <div class="mt-3"><button class="btn-ink" name="action" value="fund">保存资金记录</button></div>
       </form>
@@ -67,7 +67,7 @@
         <details class="mt-3"><summary class="cursor-pointer text-sm font-medium">记成交</summary>
           <form class="mt-3" th:action="@{${path}}" method="post" data-roll-trade>
             <input type="hidden" name="revision" th:value="${v.revision}"><input type="hidden" name="group" th:value="${g.group.id}">
-            <label>成交类型<select class="field-input" name="kind"><option value="OPEN">开仓</option><option value="CLOSE">平仓</option><option value="DELIVERY">交割</option></select></label>
+            <div><label class="field-label" th:for="${'roll-trade-kind-' + g.group.id}">成交类型</label><select th:id="${'roll-trade-kind-' + g.group.id}" class="field-input" name="kind" data-lsel><option value="OPEN">开仓</option><option value="CLOSE">平仓</option><option value="DELIVERY">交割</option></select></div>
             <div th:replace="~{accounts/_futures-roll :: tradeInputs(null)}"></div>
             <button class="btn-ink mt-3" name="action" value="trade">保存成交</button>
           </form>
@@ -76,13 +76,17 @@
           <form class="mt-3" th:action="@{${path}}" method="post" data-roll-plan>
             <input type="hidden" name="revision" th:value="${v.revision}"><input type="hidden" name="group" th:value="${g.group.id}">
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <label>旧合约<select class="field-input w-full" name="contract"><option th:each="p : ${g.positions}" th:value="${p.contract}" th:text="${p.contract}"></option></select></label>
+              <div><label class="field-label" th:for="${'roll-plan-contract-' + g.group.id}">旧合约</label><select th:id="${'roll-plan-contract-' + g.group.id}" class="field-input w-full" name="contract" data-lsel><option th:each="p : ${g.positions}" th:value="${p.contract}" th:text="${p.contract}"></option></select></div>
               <label>计划平仓手数<input class="field-input w-full" name="lots" type="number" min="1" value="1" required></label>
               <label>计划日期<input class="field-input w-full" name="date" type="date" required></label>
-              <label>新合约<input class="field-input w-full" name="target" placeholder="仅平仓可留空" th:attr="list=|contracts-${g.group.id}|"></label>
-              <datalist th:id="|contracts-${g.group.id}|">
-                <option th:each="c : ${g.candidates}" th:value="${c.contract}"></option>
-              </datalist>
+              <label>新合约<input class="field-input w-full" name="target" placeholder="仅平仓可留空"></label>
+              <div th:if="${!g.candidates.isEmpty()}">
+                <label class="field-label" th:for="${'roll-plan-candidate-' + g.group.id}">候选新合约</label>
+                <select th:id="${'roll-plan-candidate-' + g.group.id}" data-lsel data-roll-candidate>
+                  <option value="">请选择</option>
+                  <option th:each="c : ${g.candidates}" th:value="${c.contract}" th:text="${c.contract}"></option>
+                </select>
+              </div>
               <label>计划开仓手数<input class="field-input w-full" name="targetLots" type="number" min="0" value="0" required></label>
               <label>已核实截止日<input class="field-input w-full" name="deadline" type="date" required></label>
             </div>
@@ -108,9 +112,9 @@
         <form th:action="@{${path}}" method="post" class="mt-4" data-roll-open>
           <input type="hidden" name="revision" th:value="${v.revision}">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
-            <label>标的<select class="field-input w-full" name="product"><option th:each="p : ${products}" th:value="${p.name()}" th:text="${p.name() + ' · ' + p.label}" th:selected="${p.name() == 'IC'}"></option></select></label>
-            <label>滚动周期<select class="field-input w-full" name="cycle"><option th:each="c : ${cycles}" th:value="${c.name()}" th:text="${c.label}"></option></select></label>
-            <label>录入方式<select class="field-input w-full" name="kind"><option value="OPEN">首笔实际成交</option><option value="BASELINE">接入已有仓 · 填起算结算价</option></select></label>
+            <div><label class="field-label" for="roll-open-product">标的</label><select id="roll-open-product" class="field-input w-full" name="product" data-lsel><option th:each="p : ${products}" th:value="${p.name()}" th:text="${p.name() + ' · ' + p.label}" th:selected="${p.name() == 'IC'}"></option></select></div>
+            <div><label class="field-label" for="roll-open-cycle">滚动周期</label><select id="roll-open-cycle" class="field-input w-full" name="cycle" data-lsel><option th:each="c : ${cycles}" th:value="${c.name()}" th:text="${c.label}"></option></select></div>
+            <div><label class="field-label" for="roll-open-kind">录入方式</label><select id="roll-open-kind" class="field-input w-full" name="kind" data-lsel><option value="OPEN">首笔实际成交</option><option value="BASELINE">接入已有仓 · 填起算结算价</option></select></div>
           </div>
           <div th:replace="~{accounts/_futures-roll :: tradeInputs(null)}"></div>
           <button class="btn-ink mt-3" name="action" value="open">保存滚贴水持仓</button>
@@ -191,5 +195,19 @@
     </section>
   </th:block>
 </main>
+<script th:src="@{/js/lens-select.js(v=${buildVersion})}"></script>
+<script>
+  document.querySelectorAll('[data-roll-candidate]').forEach(select => {
+    const target = select.form.elements.namedItem('target');
+    select.addEventListener('change', () => {
+      if (select.value) target.value = select.value;
+    });
+    target.addEventListener('input', () => {
+      if (target.value === select.value) return;
+      select.value = '';
+      select.dispatchEvent(new Event('change'));
+    });
+  });
+</script>
 </body>
 </html>

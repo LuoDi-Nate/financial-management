@@ -2,9 +2,11 @@
 
 const get = id => document.getElementById(id);
 const labels = { other: '其他', stock: '股票', futures: '期货' };
-const accounts = [
-  { name: '股指期货专用账户', type: 'other', owner: '本人', balance: 700000, hasBook: true },
-  { name: '证券账户', type: 'stock', owner: '共同', balance: 120000, mixed: true },
+const previewKey = 'v144-futures-accounts';
+const accounts = JSON.parse(sessionStorage.getItem(previewKey)) ?? [
+  { id: 1, name: '股指期货专用账户', type: 'other', owner: '本人', balance: 700000, sampleBook: true },
+  { id: 2, name: '证券账户', type: 'stock', owner: '共同', balance: 120000, mixed: true },
+  { id: 3, name: '期货账户', type: 'futures', owner: '本人', balance: null },
 ];
 const sectionLabels = { directory: '账户簿', 'account-form': '', 'account-detail': '', entry: '本期填报' };
 const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', minimumFractionDigits: 0 });
@@ -12,6 +14,16 @@ let activeAccount = null;
 let editing = false;
 let confirming = false;
 let filter = 'all';
+
+function saveAccounts() {
+  sessionStorage.setItem(previewKey, JSON.stringify(accounts));
+}
+
+function setBookLink(link, account) {
+  const opened = account.sampleBook || account.opening;
+  link.href = `futures-roll.html?account=${account.id}`;
+  link.textContent = opened ? '滚贴水账本' : '开启滚贴水';
+}
 
 function show(section, label = sectionLabels[section]) {
   for (const id of Object.keys(sectionLabels)) get(id).hidden = id !== section;
@@ -40,7 +52,16 @@ function renderDirectory() {
     const balance = document.createElement('span');
     balance.className = 'font-mono tnum';
     balance.textContent = account.balance == null ? '待填报' : currency.format(account.balance);
-    row.append(heading, balance);
+    const actions = document.createElement('div');
+    actions.className = 'account-preview-actions';
+    actions.append(balance);
+    if (account.type === 'futures' || account.sampleBook || account.opening) {
+      const book = document.createElement('a');
+      book.className = 'btn-paper';
+      setBookLink(book, account);
+      actions.append(book);
+    }
+    row.append(heading, actions);
     rows.append(row);
   }
   get('account-empty').hidden = rows.childElementCount > 0;
@@ -51,10 +72,11 @@ function openDetail(account) {
   get('detail-title').textContent = account.name;
   get('detail-type').textContent = labels[account.type];
   get('detail-amount').textContent = account.balance == null ? '待填报' : currency.format(account.balance);
-  get('detail-history').hidden = !account.hasBook;
-  get('detail-funds').hidden = !account.hasBook;
-  get('roll-book-link').hidden = account.type !== 'futures' && !account.hasBook;
-  get('roll-book-link').href = `futures-roll.html?view=${account.hasBook ? 'single' : 'empty'}`;
+  get('detail-history').hidden = !account.sampleBook;
+  get('detail-funds').hidden = !account.sampleBook;
+  const book = get('roll-book-link');
+  book.hidden = account.type !== 'futures' && !account.sampleBook && !account.opening;
+  setBookLink(book, account);
   show('account-detail', account.name);
 }
 
@@ -134,9 +156,10 @@ get('profile-form').addEventListener('submit', event => {
   const fields = { name, type, owner: get('account-owner').value };
   if (editing) Object.assign(activeAccount, fields);
   else {
-    activeAccount = { ...fields, balance: null };
+    activeAccount = { ...fields, id: accounts.at(-1).id + 1, balance: null };
     accounts.push(activeAccount);
   }
+  saveAccounts();
   renderDirectory();
   openDetail(activeAccount);
   notice(converting ? '已转换为期货账户' : '账户已保存');
@@ -145,9 +168,12 @@ get('profile-form').addEventListener('submit', event => {
 get('preview-balance-form').addEventListener('submit', event => {
   event.preventDefault();
   activeAccount.balance = get('entry-balance').valueAsNumber;
+  saveAccounts();
   renderDirectory();
   openDetail(activeAccount);
   notice('本期余额已填报');
 });
 
+saveAccounts();
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 renderDirectory();

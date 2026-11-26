@@ -15,6 +15,12 @@
     .account-preview-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding-block: 12px; border-bottom: 1px solid var(--rule-soft); }
     .account-preview-row:first-child { border-top: 1px solid var(--rule); }
     .account-preview-row .btn-ghost { max-width: 100%; justify-content: flex-start; padding-inline: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    .account-preview-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 16px; }
+    .account-preview-actions .btn-paper { min-height: 44px; }
+    @media (max-width: 480px) {
+      .account-preview-row { grid-template-columns: minmax(0, 1fr); }
+      .account-preview-actions { justify-content: space-between; }
+    }
     .account-preview-filter { display: flex; gap: 8px; margin-block: 20px 12px; }
     .account-preview-filter button { cursor: pointer; }
     .account-preview-filter [aria-pressed="true"] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
@@ -83,7 +89,7 @@
         </dl>
         <div class="roll-cash-actions">
           <button type="button" class="btn-ink" data-show="entry">本期填报</button>
-          <a class="btn-paper" id="roll-book-link" href="futures-roll.html?view=empty">滚贴水账本</a>
+          <a class="btn-paper" id="roll-book-link" href="futures-roll.html">滚贴水账本</a>
         </div>
       </section>
       <section id="detail-history" class="account-preview-section" aria-labelledby="history-title" hidden>

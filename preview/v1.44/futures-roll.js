@@ -2,6 +2,10 @@
 
 const get = id => document.getElementById(id);
 const text = (id, value) => { get(id).textContent = value; };
+const params = new URLSearchParams(location.search);
+const previewKey = 'v144-futures-accounts';
+const directory = params.has('account') ? JSON.parse(sessionStorage.getItem(previewKey)) : null;
+const selectedAccount = directory?.find(item => String(item.id) === params.get('account'));
 const baseDay = '2026-12-11';
 const sampleDay = '2026-12-14';
 const products = { IM: ['中证1000', 200, 1], IC: ['中证500', 200, 0.9], IF: ['沪深300', 300, 0.7] };
@@ -39,6 +43,13 @@ let stress = 5;
 let editor = null;
 let editorTrigger = null;
 let editorPlan = null;
+
+function saveDirectoryOpening() {
+  if (!selectedAccount) return;
+  selectedAccount.opening = account.opening;
+  selectedAccount.balance = account.booked;
+  sessionStorage.setItem(previewKey, JSON.stringify(directory));
+}
 
 function market(code, day) {
   const row = quotes[day];
@@ -438,11 +449,12 @@ function openEditor(kind, plan = null, defaults = {}) {
   editorTrigger = document.activeElement;
   editor = kind;
   editorPlan = plan;
+  const openingBook = kind === 'cash' && selectedAccount && !account.opening;
   const titles = { start: '开仓一个滚贴水', fill: '记成交', plan: '设置下一期', funds: '核对券商结算单', adopt: '确认本期余额',
-    cash: account.opening ? '记入金 / 出金' : '录入账户资金' };
+    cash: openingBook ? '开启滚贴水' : account.opening ? '记入金 / 出金' : '录入账户资金' };
   const saves = { start: '保存仓位', fill: '保存成交', plan: '保存换月安排', funds: '保存结算单', cash: '保存资金记录', adopt: '确认采用' };
   text('editor-title', titles[kind]);
-  text('save', saves[kind]);
+  text('save', openingBook ? '开启滚贴水' : saves[kind]);
   get('editor-position').hidden = !plan && kind !== 'start';
   if (plan) text('editor-position', `${plan.product} · ${cycles[plan.cycle]} · 仓位 ${plan.id}`);
   const dayInput = (name, label, date) => input(name, label, 'date', `required value="${date}"`);
@@ -460,9 +472,9 @@ function openEditor(kind, plan = null, defaults = {}) {
       dayInput('day', '资金到账日', currentDay),
       input('cashAmount', '实际金额', 'number', 'required min="0.01" step="0.01"', '元')
     ] : [
-      select('cashType', '资金起点', [['funded', '首次入金'], ['settled', '已有账户的结算后权益']]),
-      dayInput('day', '入金到账日', currentDay),
-      input('cashAmount', '实际入金金额', 'number', 'required min="0.01" step="0.01"', '元')
+      select('cashType', '资金起点', [['funded', '直接录入初始金额'], ['settled', '使用券商结算后权益']]),
+      dayInput('day', '起算日', currentDay),
+      input('cashAmount', '初始金额', 'number', 'required min="0" step="0.01"', '元')
     ]),
     start: () => fieldset('标的与周期', [
       select('product', '标的', Object.entries(products).map(([key, value]) => [key, `${key} · ${value[0]}`])),
@@ -554,10 +566,10 @@ function updateStart() {
 function updateCashFields() {
   if (account.opening) return;
   const settled = field('cashType').value === 'settled';
-  get('roll-field-day-label').textContent = settled ? '结算交易日' : '入金到账日';
+  get('roll-field-day-label').textContent = settled ? '结算交易日' : '起算日';
   const label = get('roll-field-cashAmount-label');
-  label.firstChild.textContent = settled ? '当日结算后权益' : '实际入金金额';
-  field('cashAmount').min = settled ? '' : '0.01';
+  label.firstChild.textContent = settled ? '当日结算后权益' : '初始金额';
+  field('cashAmount').min = settled ? '' : '0';
 }
 
 function updateMarginPreview() {
@@ -724,9 +736,11 @@ form.addEventListener('submit', event => {
       if (account.booked != null) account.booked += delta;
       message = type === 'out' ? '出金已记录' : '入金已记录';
     } else {
-      account.opening = { day, equity: amount, kind: type };
-      if (type === 'funded') account.booked = amount;
-      message = type === 'funded' ? '起始入金已记录' : '起算权益已记录';
+      const newBalance = account.booked == null;
+      account.opening = { day, equity: amount, kind: newBalance && type === 'funded' ? 'funded' : 'settled' };
+      if (newBalance) account.booked = amount;
+      saveDirectoryOpening();
+      message = selectedAccount ? '滚贴水已开启' : '起算权益已记录';
     }
     account.revision++;
     showView('overview');
@@ -815,11 +829,11 @@ get('positions').addEventListener('click', event => {
   openEditor(action, plan, leg ? { side: leg, code, size } : {});
 });
 
-const example = new URLSearchParams(location.search).get('view');
-if (example === 'empty') {
+const example = params.get('view');
+if (example === 'empty' || (selectedAccount && !selectedAccount.sampleBook)) {
   plans = [];
   nextId = 1;
-  account = { booked: null, opening: null, funds: null, movements: [], revision: 0 };
+  account = { booked: selectedAccount?.balance ?? null, opening: selectedAccount?.opening ?? null, funds: null, movements: [], revision: 0 };
 } else if (example !== 'multi') {
   const { settle, index } = market('IC2612', sampleDay);
   plans = [{ id: 1, product: 'IC', cycle: 'quarter', day: sampleDay, code: 'IC2612', size: 0,
@@ -833,4 +847,9 @@ if (example === 'empty') {
     account.funds = { date: '2026-12-15', equity, margin: 240000, available: equity - 240000, order: 0, flow: 0, scope: 'all', revision: 0 };
   }
 }
+if (selectedAccount) {
+  text('page-title', selectedAccount.name);
+  text('account-crumb', selectedAccount.name);
+}
 render();
+if (selectedAccount && !selectedAccount.sampleBook && !account.opening) openEditor('cash');
