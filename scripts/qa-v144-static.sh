@@ -13,6 +13,10 @@ for script in "${shells[@]}"; do rg -q 'TRUNCATE TABLE futures_roll_book' "$scri
 rg -q 'entry.submitBalance\(' "$java/service/futures/FuturesRollService.java"
 rg -q 'entry.addTransfer\(' "$java/service/futures/FuturesRollService.java"
 rg -q 'data-roll-entry' src/main/resources/templates/entry/index.html
+rg -q 'type == AccountType.FUTURES' "$java/web/entry/EntryController.java"
+rg -q 'scheduler.refreshFuturesQuotes\(\)' "$java/service/stock/ValuationRefreshService.java"
+rg -q 'data-roll-close-link' src/main/resources/templates/accounts/futures-roll.html
+rg -q 'name="confirmDeletion" value="true" required' src/main/resources/templates/accounts/futures-roll.html
 node --check scripts/e2e/flows/64-futures-roll.cjs
 node --check src/main/resources/static/js/futures-roll.js
 node --check preview/v1.44/futures-account.js

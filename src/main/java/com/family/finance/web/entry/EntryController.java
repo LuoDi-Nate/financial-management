@@ -2,6 +2,7 @@ package com.family.finance.web.entry;
 
 import com.family.finance.auth.MemberPrincipal;
 import com.family.finance.domain.account.Account;
+import com.family.finance.domain.account.AccountType;
 import com.family.finance.domain.flow.CashFlowKind;
 import com.family.finance.domain.family.ReportingTemplate;
 import com.family.finance.domain.period.Period;
@@ -205,11 +206,10 @@ public class EntryController {
                 java.time.temporal.ChronoUnit.DAYS.between(
                         java.time.LocalDate.now(), period.getPeriodEnd()));
 
-        // v0.4.22 · 仅家庭有持仓账户时才显示「拉取行情」按钮(避免按钮空响)
-        boolean hasHoldingAccounts = rows.stream()
-                .anyMatch(r -> r.account().getType() != null
-                        && com.family.finance.service.stock.StockHoldingService.supportsHoldings(r.account().getType()));
-        model.addAttribute("hasHoldingAccounts", hasHoldingAccounts);
+        boolean hasValuationAccounts = rows.stream().map(r -> r.account().getType())
+                .anyMatch(type -> type != null && (type == AccountType.FUTURES
+                        || com.family.finance.service.stock.StockHoldingService.supportsHoldings(type)));
+        model.addAttribute("hasValuationAccounts", hasValuationAccounts);
 
         // v0.12 · 收入侧:类目下拉(含 account_type 绑定,供联动/校验)+ 可作收入落点的账户(现金/股票)+ 本期收入列表
         model.addAttribute("incomeCategories", cashFlowCategoryMapper.listIncomeOrdered());

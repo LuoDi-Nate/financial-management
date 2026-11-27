@@ -39,12 +39,21 @@ public class FuturesRollController {
     public String page(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long id,
                        @RequestParam(defaultValue = "SETTLEMENT") Mode mode,
                        @RequestParam(defaultValue = "all") String scope,
-                       @RequestParam(defaultValue = "overview") String tab, Model model) {
+                       @RequestParam(defaultValue = "overview") String tab,
+                       @RequestParam(required = false) String group,
+                       @RequestParam(required = false) String contract, Model model) {
         var view = service.view(me.getFamilyId(), id, mode);
         String activeTab = view.book().start() == null ? "setup" : switch (tab) {
-            case "open", "records", "settings" -> tab;
+            case "open", "records", "settings", "close" -> tab;
             default -> "overview";
         };
+        if ("close".equals(activeTab)) {
+            var position = view.groups().stream().filter(g -> g.group().id().equals(group))
+                    .flatMap(g -> g.positions().stream()).filter(p -> p.contract().equals(contract)).findFirst();
+            if (position.isEmpty()) return "redirect:/accounts/" + id + "/futures-roll";
+            model.addAttribute("closePosition", position.get());
+            model.addAttribute("closeGroup", group);
+        }
         model.addAttribute("me", me);
         model.addAttribute("nav", nav.load(me));
         model.addAttribute("v", view);
@@ -76,9 +85,10 @@ public class FuturesRollController {
                          @ModelAttribute Form form, BindingResult errors, RedirectAttributes flash) {
         long family = me.getFamilyId();
         String returnTab = switch (form.action == null ? "" : form.action) {
-            case "trade", "plan", "broker", "adopt" -> "records";
+            case "trade", "plan", "broker", "adopt", "deleteGroup" -> "records";
             case "preferences", "refresh" -> "settings";
             case "open" -> "open";
+            case "close" -> "close";
             default -> "overview";
         };
         try {
@@ -93,6 +103,15 @@ public class FuturesRollController {
                     returnTab = "overview";
                 }
                 case "trade" -> service.trade(family, id, form.revision, form.group, form.trade(), form.replaceId);
+                case "close" -> {
+                    service.closeEarly(family, id, form.revision, form.group, form.trade(Kind.CLOSE));
+                    returnTab = "overview";
+                    message = "已记录平仓成交";
+                }
+                case "deleteGroup" -> {
+                    service.deleteGroup(family, id, form.revision, form.group, form.confirmDeletion);
+                    message = "已删除误录的滚贴水仓位";
+                }
                 case "plan" -> service.plan(family, id, form.revision, form.group, code(form.contract), code(form.target),
                         form.deadline, form.date, form.lots, form.targetLots, sessions(form.sessions));
                 case "broker" -> service.broker(family, id, form.revision, new BrokerDay(form.date, form.amount,
@@ -109,6 +128,10 @@ public class FuturesRollController {
             flash.addFlashAttribute("flashOk", message);
         } catch (IllegalArgumentException ex) {
             flash.addFlashAttribute("flashErr", ex.getMessage());
+            if ("close".equals(returnTab)) {
+                flash.addAttribute("group", form.group);
+                flash.addAttribute("contract", code(form.contract));
+            }
         }
         return "redirect:/accounts/" + id + "/futures-roll?tab=" + returnTab;
     }
@@ -157,10 +180,15 @@ public class FuturesRollController {
         private boolean outgoing;
         private boolean whole;
         private boolean paused;
+        private boolean confirmDeletion;
 
         private Trade trade() {
             if (kind == null) throw new IllegalArgumentException("请选择成交类型");
-            return new Trade(UUID.randomUUID().toString(), kind, code(contract), date, lots, price, fee, index, margin);
+            return trade(kind);
+        }
+
+        private Trade trade(Kind tradeKind) {
+            return new Trade(UUID.randomUUID().toString(), tradeKind, code(contract), date, lots, price, fee, index, margin);
         }
     }
 }

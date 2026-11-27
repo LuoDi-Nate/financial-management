@@ -79,11 +79,15 @@
           <div>
             <h3 class="font-display text-lg"><span th:text="${g.group.product.name() + ' · ' + g.group.product.label}"></span> <span class="pill" th:text="${g.group.cycle.label}"></span></h3>
             <div th:if="${g.positions.isEmpty()}" class="text-sm text-ink-soft mt-1">已平仓</div>
-            <div th:each="position : ${g.positions}" class="tnum mt-1"><span th:text="${position.contract}"></span> <strong data-priv="amount" th:text="${position.lots + ' 手'}"></strong> <span class="text-sm text-ink-soft" data-priv="amount" th:text="${position.mark == null ? '价格待更新' : position.mark + ' 点'}"></span></div>
+            <div th:each="position : ${g.positions}" class="flex items-baseline flex-wrap gap-x-2 tnum mt-1">
+              <span th:text="${position.contract}"></span><strong data-priv="amount" th:text="${position.lots + ' 手'}"></strong>
+              <span class="text-sm text-ink-soft" data-priv="amount" th:text="${position.mark == null ? '价格待更新' : position.mark + ' 点'}"></span>
+              <a class="brass-link text-sm" th:href="@{${path}(tab='close',group=${g.group.id},contract=${position.contract})}" data-roll-close-link>提前平仓</a>
+            </div>
           </div>
           <div th:if="${tab == 'overview'}"><div th:replace="~{accounts/_futures-roll :: metric(${g.all.complete() ? '累计净收益' : '累计已知净收益'}, ${g.all.knownNet()})}"></div></div>
         </div>
-        <p class="text-sm text-ink-soft mt-2" data-roll-reminder th:text="${g.reminder}"></p>
+        <p th:if="${!g.reminder.isEmpty()}" class="text-sm text-ink-soft mt-2" data-roll-reminder th:text="${g.reminder}"></p>
         <p th:if="${g.group.plan != null}" class="text-sm mt-2"><time th:text="${#temporals.format(g.group.plan.plannedDate, 'yyyy-MM-dd')}"></time> · <span data-priv="amount" th:text="${'平 ' + g.group.plan.oldContract + ' 余 ' + g.rollStatus.closeRemaining + ' 手' + (g.group.plan.targetContract == null ? '' : ' · 开 ' + g.group.plan.targetContract + ' 余 ' + g.rollStatus.openRemaining + ' 手')}"></span></p>
         <th:block th:if="${tab == 'records'}">
         <details class="mt-3"><summary class="cursor-pointer text-sm font-medium">记成交</summary>
@@ -129,8 +133,40 @@
             </form>
           </details>
         </details>
+        <details class="mt-3">
+          <summary class="cursor-pointer text-sm text-rust">删除误录仓位</summary>
+          <form th:action="@{${path}}" method="post" class="mt-3" data-roll-delete>
+            <input type="hidden" name="revision" th:value="${v.revision}">
+            <input type="hidden" name="group" th:value="${g.group.id}">
+            <label class="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="confirmDeletion" value="true" required>
+              <span>确认删除这组仓位及其成交、收益和换月计划。已记余额、划转和券商结算单会保留。</span>
+            </label>
+            <button class="btn-paper text-rust mt-3" name="action" value="deleteGroup">确认删除仓位</button>
+          </form>
+        </details>
         </th:block>
       </article>
+    </section>
+    <section th:if="${tab == 'close'}" class="max-w-3xl" id="close-roll">
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+        <h2 class="font-display text-xl" th:text="${'提前平仓 · ' + closePosition.contract}"></h2>
+        <a th:href="@{${path}}" class="btn-ghost">返回总览</a>
+      </div>
+      <form th:action="@{${path}}" method="post" class="border-t border-rule pt-4" data-roll-close>
+        <input type="hidden" name="revision" th:value="${v.revision}">
+        <input type="hidden" name="group" th:value="${closeGroup}">
+        <input type="hidden" name="contract" th:value="${closePosition.contract}">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <label><span class="field-label">成交交易日</span><input class="field-input w-full" name="date" type="date" th:value="${today}" th:max="${today}" required></label>
+          <label><span class="field-label">平仓手数</span><input class="field-input field-input-num w-full" name="lots" type="number" min="1" th:max="${closePosition.lots}" th:value="${closePosition.lots}" required data-priv="amount"></label>
+          <label><span class="field-label">平仓成交均价（点）</span><input class="field-input field-input-num w-full" name="price" type="number" min="0.0001" step="0.0001" required data-priv="amount"></label>
+          <label><span class="field-label">手续费（元）</span><input class="field-input field-input-num w-full" name="fee" type="number" min="0" step="0.01" data-priv="amount"></label>
+          <label><span class="field-label">成交时指数（点）</span><input class="field-input field-input-num w-full" name="index" type="number" min="0.0001" step="0.0001" data-priv="amount"></label>
+        </div>
+        <p class="text-xs text-ink-subtle mt-4">这组全部平仓后，换月提醒结束。</p>
+        <button class="btn-ink mt-3" name="action" value="close">保存平仓成交</button>
+      </form>
     </section>
     <section th:if="${tab == 'open'}" class="max-w-3xl" id="open-roll">
         <div class="flex flex-wrap justify-between items-center gap-3 mb-4">

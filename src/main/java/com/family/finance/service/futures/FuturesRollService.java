@@ -135,6 +135,7 @@ public class FuturesRollService {
     }
 
     private static String reminder(Book book, Group group, Result result, RollStatus status) {
+        if (group.plan() == null && result.positions().isEmpty()) return "";
         if (book.remindersPaused()) return "提醒已暂停";
         LocalDate today = FuturesRollMarket.today();
         var plan = group.plan();
@@ -283,6 +284,29 @@ public class FuturesRollService {
 
     @Transactional
     public void trade(long family, long id, long revision, String groupId, Trade trade, String replaceId) {
+        recordTrade(family, id, revision, groupId, trade, replaceId, false);
+    }
+
+    @Transactional
+    public void closeEarly(long family, long id, long revision, String groupId, Trade trade) {
+        if (trade.kind() != Kind.CLOSE) throw new IllegalArgumentException("请选择平仓成交");
+        recordTrade(family, id, revision, groupId, trade, null, true);
+    }
+
+    @Transactional
+    public void deleteGroup(long family, long id, long revision, String groupId, boolean confirmed) {
+        if (!confirmed) throw new IllegalArgumentException("请确认删除这组误录仓位");
+        edit(family, id, revision, book -> {
+            var groups = new ArrayList<>(book.groups());
+            if (!groups.removeIf(group -> group.id().equals(groupId))) {
+                throw new IllegalArgumentException("找不到这个滚贴水仓位");
+            }
+            return book.withGroups(groups);
+        });
+    }
+
+    private void recordTrade(long family, long id, long revision, String groupId, Trade trade,
+                             String replaceId, boolean endWhenFlat) {
         edit(family, id, revision, book -> replaceGroup(book, groupId, group -> {
             validateTrade(book, group.product(), trade);
             var trades = new ArrayList<>(group.trades());
@@ -300,6 +324,9 @@ public class FuturesRollService {
             }
             Group updated = group.withTrades(trades);
             validatePositions(updated);
+            if (endWhenFlat && trades.stream().mapToInt(t -> t.kind().exits() ? -t.lots() : t.lots()).sum() == 0) {
+                return updated.withPlan(null);
+            }
             return updated;
         }));
     }

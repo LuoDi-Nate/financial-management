@@ -60,6 +60,8 @@ module.exports = {
     await ui.assert(db.num(balance) === 700000, '首次金额进入通用余额快照');
     await ui.assert(db.num('SELECT COUNT(*) FROM transfer') === transfersBefore, '直接录入未生成划转');
     await ui.assert(db.num(`SELECT COUNT(*) FROM cash_flow WHERE account_id=${account}`) === 0, '初始资本未记为账户收入');
+    await ui.goto(`/entry?account=${account}`);
+    await ui.visible('button[hx-post="/entry/refresh-stocks"]', '只看期货账户时也显示原估值刷新按钮');
     await ui.goto('/accounts?type=FUTURES');
     await ui.assert(await ui.page.locator(futuresLink).innerText() === '滚贴水账本', '保存后入口显示账本');
     await ui.page.setViewportSize({ width: 1440, height: 900 });
@@ -116,15 +118,16 @@ module.exports = {
     await ui.fillByName('date', date, plan);
     await ui.fillByName('deadline', date, plan);
     await ui.click(`${first} button[value=plan]`, '保存换月安排');
-    const trade = `${first} [data-roll-trade]`;
-    await ui.click(`${first} summary:text-is("记成交")`, '进入 IC 成交');
-    await ui.pickLsel('kind', 'CLOSE', trade);
-    await ui.fillByName('contract', ic, trade);
-    await ui.fillByName('price', 6020, trade);
-    await ui.fillByName('fee', 0, trade);
-    await ui.click(`${trade} button[value=trade]`, '录入部分平仓');
+    const close = '[data-roll-close]';
+    await ui.click(`${first} [data-roll-close-link]`, '从持仓进入提前平仓');
+    await ui.assert(await ui.page.locator(`${close} input[name=lots]`).inputValue() === '2', '默认填入该合约的可平手数');
+    await ui.fillByName('lots', 1, close);
+    await ui.fillByName('price', 6020, close);
+    await ui.fillByName('fee', 0, close);
+    await ui.click(`${close} button[value=close]`, '录入部分平仓');
     await ui.seesText(`平 ${ic} 余 1 手`, '旧腿保留剩余手数');
     await ui.seesText(`开 ${next} 余 2 手`, '新腿不受旧腿部分成交影响');
+    await ui.click('a:text-is("记录与核对")', '返回记录与核对');
     await ui.click('summary:text-is("登记券商结算单")', '打开结算单录入');
     const broker = '[data-roll-broker]';
     await ui.fillByName('date', date, broker);
@@ -158,6 +161,29 @@ module.exports = {
     await ui.goto('/accounts?type=FUTURES');
     await ui.click('[data-futures-roll-link][href="/accounts/7/futures-roll"]:visible', '转换后从账户簿打开原账本');
     await ui.assert(await ui.page.locator('#positions [data-roll-group]').count() === 2, '转换保留原有两组仓位');
+
+    await ui.page.setViewportSize({ width: 390, height: 844 });
+    await ui.click(`${first} [data-roll-close-link]`, '手机从持仓进入提前平仓');
+    await ui.assert(await ui.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '手机平仓表单无横向溢出');
+    await ui.fillByName('price', 6030, close);
+    await ui.fillByName('fee', 0, close);
+    await ui.click(`${close} button[value=close]`, '平掉 IC 组剩余仓位');
+    await ui.visible(`${first} :text-is("已平仓")`, '保留已平仓组');
+    await ui.visible(`${first} :text-is("累计净收益")`, '保留已平仓组累计收益');
+    await ui.assert(await ui.page.locator(`${first} [data-roll-reminder], ${first} [data-roll-close-link]`).count() === 0, '整组平仓后结束换月提醒和提前平仓入口');
+    await ui.assert(db.num(sql) === 704000, '登记平仓不会写回通用余额');
+
+    await ui.click('a:text-is("记录与核对")', '进入记录页清理测试误录组');
+    const second = '[data-roll-group]:nth-of-type(2)';
+    await ui.click(`${second} summary:text-is("删除误录仓位")`, '展开误录组删除确认');
+    const confirm = `${second} [data-roll-delete] input[name=confirmDeletion]`;
+    await ui.assert(await ui.page.locator(confirm).evaluate(input => input.validity.valueMissing), '删除需要明确勾选确认');
+    await ui.click(confirm, '勾选删除确认');
+    await ui.click(`${second} button[value=deleteGroup]`, '删除合成 IM 误录组');
+    await ui.visible('[data-roll-broker-summary]', '保留券商结算单');
+    await ui.assert(await ui.page.locator('#positions [data-roll-group]').count() === 1, '仅删除选中的仓位组');
+    await ui.visible(`${first} :text-is("已平仓")`, '另一组平仓历史仍在');
+    await ui.assert(db.num(sql) === 704000, '删除误录组时通用余额保留');
 
     const recorded = db.num(`SELECT a.id FROM account a JOIN period_snapshot s ON s.account_id=a.id
       JOIN period p ON p.id=s.period_id AND p.family_id=a.family_id

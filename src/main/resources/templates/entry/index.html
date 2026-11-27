@@ -610,18 +610,18 @@
     </div>
     <div class="flex items-center gap-2">
       <span class="font-mono text-[10px] text-ink-subtle">划转入口在每个账户行右侧 ↔</span>
-      <!-- v0.4.22 · 一键刷新持仓估值 · 仅家庭有持仓账户时显示 ·
+      <!-- 一键刷新持仓估值 · 仅有可估值账户时显示 ·
            CSRF 走 layout.html htmx:configRequest 全局自动注入 ·
            Feather refresh-cw 图标(idle)+ loader 图标(htmx-indicator · 请求中显示 · animate-spin 旋转)·
            [[feedback_no_emoji]] 纪律 · 一律 SVG 不用 emoji -->
-      <button th:if="${hasHoldingAccounts and period.status.name() != 'CLOSED'}"
+      <button th:if="${hasValuationAccounts and period.status.name() != 'CLOSED'}"
               type="button"
               hx-post="/entry/refresh-stocks"
               hx-target="#refresh-toast"
               hx-swap="innerHTML"
               hx-disabled-elt="this"
               class="btn-paper inline-flex items-center gap-1.5 whitespace-nowrap"
-              title="同步股票(US/CN/HK)/ 加密 / 贵金属最新价、场外基金净值与货币基金收益结转 + 重算持仓账户余额(估值刷新)">
+              title="同步股票、加密货币、贵金属和股指期货行情，更新基金净值并重算持仓账户估值">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M23 4v6h-6"/>
           <path d="M1 20v-6h6"/>
