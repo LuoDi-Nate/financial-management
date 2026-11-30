@@ -11,16 +11,20 @@ public final class FuturesRoll {
     private FuturesRoll() {}
 
     public enum Product {
-        IF("沪深300", "000300", 300), IC("中证500", "000905", 200), IM("中证1000", "000852", 200);
+        IF("沪深300", "000300", 300, LocalDate.of(2010, 4, 16)),
+        IC("中证500", "000905", 200, LocalDate.of(2015, 4, 16)),
+        IM("中证1000", "000852", 200, LocalDate.of(2022, 7, 22));
 
         public final String label;
         public final String indexCode;
         public final int multiplier;
+        final LocalDate firstTrade;
 
-        Product(String label, String indexCode, int multiplier) {
+        Product(String label, String indexCode, int multiplier, LocalDate firstTrade) {
             this.label = label;
             this.indexCode = indexCode;
             this.multiplier = multiplier;
+            this.firstTrade = firstTrade;
         }
 
         public boolean accepts(String contract) {

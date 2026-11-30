@@ -60,6 +60,7 @@ class FuturesRollCalculatorTest {
         assertThat(FuturesRollService.estimate(book, Map.of(), funds, START, NEXT, Mode.SETTLEMENT))
                 .isEqualByComparingTo("722000");
         assertThat(FuturesRollService.estimate(book, Map.of(), List.of(), START, START, Mode.SETTLEMENT)).isNull();
+        assertThat(FuturesRollService.estimate(Book.empty().withStart(START), Map.of(), funds, START, NEXT, Mode.SETTLEMENT)).isNull();
     }
 
     @Test
@@ -111,6 +112,23 @@ class FuturesRollCalculatorTest {
         var filled = FuturesRollService.openingTrade(baseline, choice);
         assertThat(filled.price()).isEqualByComparingTo("6020");
         assertThat(filled.referenceMargin()).isEqualByComparingTo("240000");
+        assertThatThrownBy(() -> FuturesRollService.openingTrade(baseline,
+                new FuturesRollMarket.ContractChoice("IC2612", "IC2612", null)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("起算结算价");
+    }
+
+    @Test
+    void listsExpectedMonthsThroughExpiryAndAcrossTheYearWithoutInventingPricesOrRanking() {
+        var expiry = LocalDate.of(2026, 12, 18);
+        var before = FuturesRollMarket.choices(Product.IC, expiry, Map.of());
+        assertThat(before.quoteDate()).isNull();
+        assertThat(before.contracts()).extracting(FuturesRollMarket.ContractChoice::code)
+                .containsExactly("IC2612", "IC2701", "IC2703", "IC2706");
+        var after = FuturesRollMarket.choices(Product.IM, expiry.plusDays(1), Map.of());
+        assertThat(after.contracts()).extracting(FuturesRollMarket.ContractChoice::label)
+                .containsExactly("IM2701", "IM2702", "IM2703", "IM2706");
+        assertThat(after.contracts()).allSatisfy(c -> assertThat(c.settlement()).isNull());
+        assertThat(FuturesRollMarket.choices(Product.IM, LocalDate.of(2022, 7, 21), Map.of()).contracts()).isEmpty();
     }
 
     private static Trade trade(Kind kind, String code, LocalDate day, int lots, String price, String fee,

@@ -15,6 +15,7 @@ import java.net.URI;
 import java.nio.charset.Charset;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
@@ -22,6 +23,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -35,6 +37,8 @@ public class FuturesRollMarket {
 
     private final FuturesRollMapper mapper;
     private final ObjectMapper json;
+    private LocalDate lastContractRefresh;
+    private long lastContractRefreshAt;
 
     public FuturesRollMarket(FuturesRollMapper mapper, ObjectMapper json) {
         this.mapper = mapper;
@@ -60,10 +64,37 @@ public class FuturesRollMarket {
     public record ContractChoices(LocalDate quoteDate, List<ContractChoice> contracts) {}
 
     public ContractChoices contracts(Product product, LocalDate date) {
+        return choices(product, date, load(checkContractDate(product, date).minusDays(7), date));
+    }
+
+    private static LocalDate checkContractDate(Product product, LocalDate date) {
         if (product == null || date == null || date.isAfter(today()) || date.isBefore(today().minusYears(15))) {
             throw new IllegalArgumentException("请选择标的和有效的交易日期");
         }
-        return choices(product, date, load(date.minusDays(7), date));
+        return date;
+    }
+
+    public synchronized ContractChoices refreshContracts(Product product, LocalDate date) {
+        checkContractDate(product, date);
+        var history = load(date.minusDays(7), date);
+        long now = System.nanoTime();
+        if (lastContractRefreshAt == 0 || now - lastContractRefreshAt >= java.time.Duration.ofSeconds(15).toNanos()) {
+            lastContractRefreshAt = now;
+            lastContractRefresh = date;
+            int attempts = 0;
+            for (LocalDate day = date; attempts < 3 && !Thread.currentThread().isInterrupted(); day = day.minusDays(1)) {
+                if (day.getDayOfWeek() == DayOfWeek.SATURDAY || day.getDayOfWeek() == DayOfWeek.SUNDAY) continue;
+                attempts++;
+                var latest = exchangeDay(day);
+                if (latest.isEmpty()) continue;
+                var refreshed = mergeDay(day, history.get(day), latest, Map.of());
+                if (!refreshed.equals(history.put(day, refreshed))) mapper.upsertMarket(day, write(refreshed));
+                break;
+            }
+        } else if (!date.equals(lastContractRefresh)) {
+            throw new IllegalArgumentException("行情刚补拉过，请稍后重试");
+        }
+        return choices(product, date, history);
     }
 
     static ContractChoices choices(Product product, LocalDate date, Map<LocalDate, MarketDay> history) {
@@ -88,7 +119,21 @@ public class FuturesRollMarket {
                                 sameDay ? quote.settlement() : null));
                     }
                     return new ContractChoices(day.date(), List.copyOf(options));
-                }).filter(c -> !c.contracts().isEmpty()).findFirst().orElseGet(() -> new ContractChoices(null, List.of()));
+                }).filter(c -> !c.contracts().isEmpty()).findFirst().orElseGet(() -> listedMonths(product, date));
+    }
+
+    private static ContractChoices listedMonths(Product product, LocalDate date) {
+        if (date.isBefore(product.firstTrade)) return new ContractChoices(null, List.of());
+        YearMonth month = YearMonth.from(date);
+        if (FuturesRollCalculator.expiryReference(contractCode(product, month)).isBefore(date)) month = month.plusMonths(1);
+        YearMonth next = month.plusMonths(1);
+        YearMonth quarter = next.plusMonths(3 - next.getMonthValue() % 3);
+        return new ContractChoices(null, List.of(month, next, quarter, quarter.plusMonths(3)).stream()
+                .map(m -> contractCode(product, m)).map(code -> new ContractChoice(code, code, null)).toList());
+    }
+
+    private static String contractCode(Product product, YearMonth month) {
+        return String.format(Locale.ROOT, "%s%02d%02d", product.name(), month.getYear() % 100, month.getMonthValue());
     }
 
     public synchronized int refresh(LocalDate from, LocalDate to) {
@@ -106,22 +151,29 @@ public class FuturesRollMarket {
             MarketDay existing = stored.get(date);
             Map<String, Quote> latest = exchangeDay(date);
             if (latest.isEmpty() && existing == null) continue;
-            var quotes = new TreeMap<String, Quote>();
             var index = new EnumMap<Product, BigDecimal>(Product.class);
-            if (existing != null) {
-                quotes.putAll(existing.contracts());
-                index.putAll(existing.indices());
-            }
-            latest.forEach((code, quote) -> quotes.merge(code, quote, FuturesRollMarket::mergeQuote));
             for (Product product : Product.values()) {
                 BigDecimal close = indices.get(product).get(date);
                 if (close != null) index.put(product, close);
             }
-            MarketDay refreshed = new MarketDay(date, quotes, index);
+            MarketDay refreshed = mergeDay(date, existing, latest, index);
             if (!refreshed.equals(existing)) mapper.upsertMarket(date, write(refreshed));
             if (!latest.isEmpty()) updated++;
         }
         return updated;
+    }
+
+    private static MarketDay mergeDay(LocalDate date, MarketDay existing, Map<String, Quote> latest,
+                                      Map<Product, BigDecimal> latestIndices) {
+        var quotes = new TreeMap<String, Quote>();
+        var indices = new EnumMap<Product, BigDecimal>(Product.class);
+        if (existing != null) {
+            quotes.putAll(existing.contracts());
+            indices.putAll(existing.indices());
+        }
+        latest.forEach((code, quote) -> quotes.merge(code, quote, FuturesRollMarket::mergeQuote));
+        indices.putAll(latestIndices);
+        return new MarketDay(date, quotes, indices);
     }
 
     private Map<String, Quote> exchangeDay(LocalDate date) {

@@ -12,6 +12,8 @@ rg -q 'futures_roll_books.csv' "$java/service/export/CsvExportService.java"
 for script in "${shells[@]}"; do rg -q 'TRUNCATE TABLE futures_roll_book' "$script"; done
 rg -q 'entry.submitBalance\(' "$java/service/futures/FuturesRollService.java"
 rg -q 'entry.addTransfer\(' "$java/service/futures/FuturesRollService.java"
+[[ $(rg -c 'entry\.submitBalance\(' "$java/service/futures/FuturesRollService.java") == 1 ]]
+rg -q 'data-open-refresh' src/main/resources/templates/accounts/_futures-roll.html
 rg -q 'data-roll-entry' src/main/resources/templates/entry/index.html
 rg -q 'type == AccountType.FUTURES' "$java/web/entry/EntryController.java"
 rg -q 'scheduler.refreshFuturesQuotes\(\)' "$java/service/stock/ValuationRefreshService.java"

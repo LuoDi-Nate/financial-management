@@ -23,51 +23,44 @@
   <section th:if="${tab == 'overview'}" class="paper-card px-4 py-5 sm:p-6 mb-6" aria-label="账户摘要">
     <div class="flex flex-wrap justify-between items-start gap-4 border-b border-rule pb-4 mb-4">
       <div class="min-w-0">
-        <div class="kpi-eyebrow" th:text="${v.brokerFundsCurrent ? '券商结算权益' : (v.all.complete() and !v.stale ? '账本参考权益' : '账本参考权益 · 已知部分')}"></div>
+        <div class="kpi-eyebrow" th:text="${v.brokerFundsCurrent ? '券商结算权益' : (v.book.openingEquity == null ? '本期已记余额' : (v.all.complete() and !v.stale ? '账本参考权益' : '账本参考权益 · 已知部分'))}"></div>
         <div class="font-display text-3xl md:text-4xl tnum break-words" data-priv="amount"
-             th:with="equity=${v.brokerFundsCurrent ? v.broker.equity : v.estimate}"
+             th:with="equity=${v.brokerFundsCurrent ? v.broker.equity : (v.book.openingEquity == null ? v.balance : v.estimate)}"
              th:text="${equity == null ? '—' : '¥' + #numbers.formatDecimal(equity, 1, 'COMMA', 2, 'POINT')}"></div>
         <div class="text-xs text-ink-subtle mt-1" th:text="${v.brokerFundsCurrent ? '结算日 ' + #temporals.format(v.broker.date, 'yyyy-MM-dd') : (v.marketDate == null ? '行情待同步' : '行情 ' + #temporals.format(v.marketDate, 'yyyy-MM-dd'))}"></div>
       </div>
       <div>
-        <div th:replace="~{accounts/_futures-roll :: metric('本期已记余额', ${v.balance})}"></div>
+        <th:block th:if="${v.brokerFundsCurrent or v.book.openingEquity != null}"><div th:replace="~{accounts/_futures-roll :: metric('本期已记余额', ${v.balance})}"></div></th:block>
         <a th:href="@{/entry(account=${v.account.id})}" class="brass-link text-xs">本期填报</a>
       </div>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
       <div th:replace="~{accounts/_futures-roll :: metric(${v.brokerFundsCurrent ? '保证金占用' : '保证金参考'}, ${v.margin})}"></div>
-      <div th:replace="~{accounts/_futures-roll :: metric(${v.brokerFundsCurrent ? '券商可用资金' : '参考资金余量'}, ${v.available})}"></div>
+      <div th:replace="~{accounts/_futures-roll :: metric(${v.brokerFundsCurrent ? '券商可用资金' : '已登记仓位后参考余量'}, ${v.available})}"></div>
       <div><div class="kpi-eyebrow" th:text="${v.book.completeCoverage ? '账户名义杠杆' : '已登记仓位杠杆'}"></div><div class="font-display text-lg tnum" data-priv="amount" th:text="${v.leverage == null ? '—' : v.leverage + ' 倍'}"></div></div>
       <div><div class="kpi-eyebrow">资金风险</div><p class="text-sm mt-1" th:text="${v.risk}"></p></div>
     </div>
   </section>
-  <section th:if="${v.revision == 0 and v.account.type.name() != 'FUTURES'}" class="border-t border-rule py-5">
-    <form th:action="@{${path}}" method="post">
-      <button class="btn-ink" name="action" value="enable">启用滚贴水账本</button>
-    </form>
-  </section>
-  <th:block th:if="${v.revision > 0 or v.account.type.name() == 'FUTURES'}">
-    <section th:if="${tab == 'setup' or tab == 'records'}" class="max-w-3xl border-t border-rule py-4" id="funding">
-      <h2 class="font-display text-xl" th:text="${tab == 'setup' ? '登记起算资金' : '出入金与划转'}"></h2>
-      <form th:action="@{${path}}" method="post" class="mt-4" data-roll-fund th:attr="data-opening=${v.book.start == null}">
+  <th:block>
+    <section th:if="${tab == 'records'}" class="max-w-3xl border-t border-rule py-4" id="funding">
+      <h2 class="font-display text-xl">出入金与划转</h2>
+      <form th:action="@{${path}}" method="post" class="mt-4" data-roll-fund>
         <input type="hidden" name="revision" th:value="${v.revision}">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-          <label><span class="field-label" th:text="${v.book.start == null ? '起算日' : '到账日'}"></span><input class="field-input w-full" name="date" type="date" th:value="${today}" th:max="${today}" required></label>
+          <label><span class="field-label">到账日</span><input class="field-input w-full" name="date" type="date" th:value="${today}" th:max="${today}" required></label>
           <div><label class="field-label" for="roll-funding-method">资金录入方式</label><select id="roll-funding-method" name="fundingMethod" data-funding-method data-lsel>
-            <option th:if="${v.book.start == null}" value="direct">直接录入</option>
             <option value="transfer">新增账户间划转</option>
             <option value="existing">关联已记划转</option>
           </select></div>
-          <label data-funding-field="amount"><span class="field-label" th:text="${v.book.start == null ? '初始金额（元）' : '金额（元）'}"></span><input class="field-input field-input-num w-full" name="amount" type="number" min="0" step="0.01" data-priv="amount"></label>
+          <label data-funding-field="amount"><span class="field-label">金额（元）</span><input class="field-input field-input-num w-full" name="amount" type="number" min="0.01" step="0.01" data-priv="amount"></label>
           <div data-funding-field="source"><label class="field-label" for="roll-funding-source">划转账户</label><select id="roll-funding-source" class="field-input w-full" name="source" data-lsel><option value="">请选择</option><option th:each="a : ${v.sources}" th:value="${a.id}" th:text="${a.displayName}"></option></select></div>
           <div data-funding-field="existing"><label class="field-label" for="roll-funding-existing">已记划转</label><select id="roll-funding-existing" class="field-input w-full" name="existing" data-lsel><option value="">请选择</option><option th:each="f : ${v.funding}" th:value="${f.id}" th:text="${f.date + (f.amount.signum() >= 0 ? ' · 转入 #' : ' · 转出 #') + f.id}"></option></select></div>
         </div>
-        <p th:if="${v.book.start == null and v.account.type.name() == 'FUTURES'}" class="text-sm text-ink-soft mt-2">首次录入余额请选进行期内的日期。已有余额时，初始金额只作为账本起点。</p>
-        <label th:if="${v.book.start != null}" class="inline-flex gap-2 mt-3"><input type="checkbox" name="outgoing" value="true">出金</label>
-        <div class="mt-3"><button class="btn-ink" name="action" value="fund" th:text="${v.book.start == null ? '开启滚贴水' : '保存资金记录'}"></button></div>
+        <label class="inline-flex gap-2 mt-3"><input type="checkbox" name="outgoing" value="true">出金</label>
+        <div class="mt-3"><button class="btn-ink" name="action" value="fund">保存资金记录</button></div>
       </form>
       <dl th:if="${v.book.start != null}" class="mt-4 text-sm">
-        <div class="flex justify-between border-t border-rule py-2 gap-2"><dt>起算权益 · <span th:text="${v.book.start}"></span></dt><dd th:replace="~{accounts/_futures-roll :: amount(${v.book.openingEquity})}"></dd></div>
+        <div th:if="${v.book.openingEquity != null}" class="flex justify-between border-t border-rule py-2 gap-2"><dt>历史起算权益 · <span th:text="${v.book.start}"></span></dt><dd th:replace="~{accounts/_futures-roll :: amount(${v.book.openingEquity})}"></dd></div>
         <div th:each="fund : ${v.funding}" class="flex justify-between border-t border-rule py-2 gap-2"><dt th:text="${fund.date + (fund.opening ? ' · 首次入金' : (fund.dated ? '' : ' · 到账日待核对'))}"></dt><dd th:replace="~{accounts/_futures-roll :: amount(${fund.amount})}"></dd></div>
       </dl>
     </section>
@@ -168,20 +161,20 @@
         <button class="btn-ink mt-3" name="action" value="close">保存平仓成交</button>
       </form>
     </section>
-    <section th:if="${tab == 'open'}" class="max-w-3xl" id="open-roll">
+    <section th:if="${tab == 'open' or tab == 'setup'}" class="max-w-3xl" id="open-roll">
         <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
-          <h2 class="font-display text-xl">开仓一个滚贴水</h2>
-          <a th:href="@{${path}}" class="btn-ghost">返回总览</a>
+          <h2 class="font-display text-xl" th:text="${tab == 'setup' ? '首笔持仓' : '开仓一个滚贴水'}"></h2>
+          <a th:if="${tab == 'open'}" th:href="@{${path}}" class="btn-ghost">返回总览</a>
         </div>
-        <form th:action="@{${path}}" method="post" class="border-t border-rule pt-4" data-roll-open th:attr="data-choices=${path + '/contracts'}">
+        <form th:action="@{${path}}" method="post" class="border-t border-rule pt-4" data-roll-open th:attr="data-choices=@{${path + '/contracts'}}">
           <input type="hidden" name="revision" th:value="${v.revision}">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
-            <div><label class="field-label" for="roll-open-product">标的</label><select id="roll-open-product" class="field-input w-full" name="product" data-lsel><option th:each="p : ${products}" th:value="${p.name()}" th:text="${p.name() + ' · ' + p.label}" th:selected="${p.name() == 'IC'}"></option></select></div>
-            <div><label class="field-label" for="roll-open-cycle">滚动周期</label><select id="roll-open-cycle" class="field-input w-full" name="cycle" data-lsel><option th:each="c : ${cycles}" th:value="${c.name()}" th:text="${c.label}"></option></select></div>
-            <div><label class="field-label" for="roll-open-kind">录入方式</label><select id="roll-open-kind" class="field-input w-full" name="kind" data-lsel><option value="OPEN">首笔实际成交</option><option value="BASELINE">接入已有仓</option></select></div>
+            <div><label class="field-label" for="roll-open-product">标的</label><select id="roll-open-product" class="field-input w-full" name="product" data-lsel><option th:each="p : ${products}" th:value="${p.name()}" th:text="${p.name() + ' · ' + p.label}" th:selected="${p == openingDraft.product}"></option></select></div>
+            <div><label class="field-label" for="roll-open-cycle">滚动周期</label><select id="roll-open-cycle" class="field-input w-full" name="cycle" data-lsel><option th:each="c : ${cycles}" th:value="${c.name()}" th:text="${c.label}" th:selected="${c == openingDraft.cycle}"></option></select></div>
+            <div><label class="field-label" for="roll-open-kind">录入方式</label><select id="roll-open-kind" class="field-input w-full" name="kind" data-lsel><option value="OPEN">首笔实际成交</option><option value="BASELINE" th:selected="${openingDraft.kind.name() == 'BASELINE'}">接入已有仓</option></select></div>
           </div>
           <div th:replace="~{accounts/_futures-roll :: openingInputs(${openingContracts})}"></div>
-          <button class="btn-ink mt-5" name="action" value="open" th:disabled="${openingContracts.contracts.isEmpty()}">保存滚贴水持仓</button>
+          <button class="btn-ink mt-5" name="action" value="open" th:disabled="${openingContracts.contracts.isEmpty()}" th:text="${tab == 'setup' ? '开启滚贴水' : '保存滚贴水持仓'}"></button>
         </form>
     </section>
     <section th:if="${tab == 'overview' and !v.groups.isEmpty()}" class="border-t border-rule py-5" id="returns">
@@ -271,7 +264,7 @@
 <script>
   document.querySelectorAll('[data-roll-fund]').forEach(form => {
     const method = form.querySelector('[data-funding-method]');
-    const requiredFields = {direct: ['amount'], transfer: ['amount', 'source'], existing: ['existing']};
+    const requiredFields = {transfer: ['amount', 'source'], existing: ['existing']};
     function syncFunding() {
       form.querySelectorAll('[data-funding-field]').forEach(field => {
         const active = requiredFields[method.value].includes(field.dataset.fundingField);

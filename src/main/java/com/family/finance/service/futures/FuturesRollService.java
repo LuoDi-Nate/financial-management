@@ -104,14 +104,14 @@ public class FuturesRollService {
         BigDecimal notional = knownSum(positions.stream().map(Position::notional));
         boolean brokerCurrent = broker != null && broker.wholeAccount() && !broker.date().isBefore(fundedThrough) && mode == Mode.SETTLEMENT;
         BigDecimal margin = brokerCurrent && broker.margin() != null ? broker.margin() : knownSum(positions.stream().map(Position::referenceMargin));
-        BigDecimal equity = brokerCurrent ? broker.equity() : estimate;
+        BigDecimal equity = brokerCurrent ? broker.equity() : book.openingEquity() == null ? balance : estimate;
         BigDecimal available = brokerCurrent ? broker.available()
                 : equity == null || margin == null ? null : equity.subtract(margin);
         boolean openingPresent = book.openingTransferId() == null || funding.stream().anyMatch(Funding::opening);
         boolean stale = !positions.isEmpty() && (notional == null || marketDate == null || marketDate.isBefore(today.minusDays(3)));
         BigDecimal leverage = !stale && openingPresent && notional != null && equity != null && fundedThrough.equals(date)
                 && equity.signum() > 0 && (brokerCurrent || fundDatesComplete && all.complete())
-                && (brokerCurrent ? broker.date().equals(date) : book.completeCoverage())
+                && (brokerCurrent ? broker.date().equals(date) : estimate != null && book.completeCoverage())
                 ? notional.divide(equity, 2, RoundingMode.HALF_UP) : null;
         boolean adopt = broker != null && broker.wholeAccount() && contains(period, broker.date()) && !broker.date().isBefore(latestFund)
                 && !book.adoptedPeriods().containsKey(broker.date());
@@ -155,7 +155,7 @@ public class FuturesRollService {
 
     static BigDecimal estimate(Book book, Map<LocalDate, MarketDay> market, List<Funding> flows,
                                LocalDate date, LocalDate fundedThrough, Mode mode) {
-        if (book.start() == null || date.isBefore(book.start())) return null;
+        if (book.start() == null || book.openingEquity() == null || date.isBefore(book.start())) return null;
         if (book.openingTransferId() != null && flows.stream().noneMatch(Funding::opening)) return null;
         BigDecimal equity = book.openingEquity();
         for (var flow : flows) {
@@ -200,27 +200,13 @@ public class FuturesRollService {
                      Long source, Long existing, boolean outgoing) {
         past(date);
         if (source != null && existing != null) throw new IllegalArgumentException("请选择一种资金录入方式");
-        Account account = lock(family, id);
-        var row = books.find(family, id).orElse(null);
-        if (row == null && account.getType() != AccountType.FUTURES) {
-            throw new IllegalArgumentException("请先启用滚贴水账本");
-        }
-        if (revision != (row == null ? 0 : row.revision())) throw stale();
-        Book previous = row == null ? Book.empty() : read(row);
-        Book next = recordFunding(family, member, id, date, amount, source, existing, outgoing, account, previous);
-        if (row == null) {
-            if (books.insert(family, id, write(next)) != 1) throw stale();
-        } else if (!next.equals(previous) && books.update(family, id, revision, write(next)) != 1) {
-            throw stale();
-        }
+        if (source == null && existing == null) throw new IllegalArgumentException("请选择对应的通用划转");
+        edit(family, id, revision, book -> recordFunding(family, member, id, date, amount, source, existing, outgoing, book));
     }
 
     private Book recordFunding(long family, long member, long id, LocalDate date, BigDecimal amount,
-                               Long source, Long existing, boolean outgoing, Account account, Book book) {
-            if (book.start() == null && outgoing) throw new IllegalArgumentException("请先登记起算资金");
-            if (book.start() != null && date.isBefore(book.start())) throw new IllegalArgumentException("到账日早于起算日");
+                               Long source, Long existing, boolean outgoing, Book book) {
             Long transferId = existing;
-            BigDecimal fundingAmount = amount;
             if (existing != null) {
                 var transfer = transfers.findById(family, existing).filter(t -> !t.isDraft()
                         && (outgoing ? t.getFromAccountId() == id : t.getToAccountId() == id))
@@ -228,8 +214,7 @@ public class FuturesRollService {
                 if (!contains(periods.findById(family, transfer.getPeriodId()).orElse(null), date)) {
                     throw new IllegalArgumentException("实际到账日须在这笔划转的账期内");
                 }
-                fundingAmount = outgoing ? transfer.getAmount() : transfer.receivedAmount();
-            } else if (source != null) {
+        } else {
                 positive(amount, "金额");
                 if (source == id) throw new IllegalArgumentException("请选择另一个账户");
                 requireAccount(family, source);
@@ -240,31 +225,19 @@ public class FuturesRollService {
                         amount, null, "期货账户出入金", false, receipt);
                 transferId = Objects.requireNonNull(receipt.lastTransferId());
             }
-            if (transferId == null && book.start() != null) throw new IllegalArgumentException("请选择对应的通用划转");
-            if (transferId != null) {
-                var dates = new HashMap<>(book.fundingDates());
-                dates.put(transferId, date);
-                book = book.withFundingDates(dates);
-            }
-            if (book.start() != null) return book;
-            nonnegative(fundingAmount, "起算权益");
-            if (fundingAmount == null) throw new IllegalArgumentException("请输入起算权益或选择划转");
-            if (transferId == null && account.getType() == AccountType.FUTURES && !snapshots.hasForAccount(family, id)) {
-                Period period = periods.findBalancePeriod(family).filter(p -> contains(p, date))
-                        .orElseThrow(() -> new IllegalArgumentException("首次录入余额的起算日须在进行期内"));
-                entry.submitBalance(family, member, period.getId(), id, fundingAmount, List.of(), List.of(), "期货账户初始金额");
-            }
-            return book.withStart(date).withOpeningEquity(fundingAmount).withOpeningTransferId(transferId);
+        var dates = new HashMap<>(book.fundingDates());
+        dates.put(transferId, date);
+        return book.withFundingDates(dates);
     }
 
     @Transactional
     public void open(long family, long id, long revision, Product product, Cycle cycle, Trade trade) {
         if (product == null || cycle == null || trade.kind().exits()) throw new IllegalArgumentException("请选择标的及滚动周期");
-        edit(family, id, revision, book -> {
+        edit(family, id, revision, true, book -> {
             past(trade.date());
             var choice = market.contracts(product, trade.date()).contracts().stream()
                     .filter(q -> q.code().equals(trade.contract())).findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("请选择该交易日的可用合约，缺少行情时请先补拉"));
+                    .orElseThrow(() -> new IllegalArgumentException("请选择该交易日与所选标的对应的合约"));
             Trade opening = openingTrade(trade, choice);
             validateTrade(book, product, opening);
             var groups = new ArrayList<>(book.groups());
@@ -359,7 +332,9 @@ public class FuturesRollService {
         nonnegative(submission.margin(), "保证金");
         nonnegative(submission.orderMargin(), "挂单保证金");
         edit(family, id, revision, book -> {
-            if (book.start() == null || submission.date().isBefore(book.start())) throw new IllegalArgumentException("请先登记起算资金");
+            if (book.start() == null || submission.date().isBefore(book.start())) {
+                throw new IllegalArgumentException("请选择首笔持仓日期及之后的券商结算单");
+            }
             if (book.adoptedPeriods().containsKey(submission.date())) {
                 throw new IllegalArgumentException("这份结算单已入账。余额补正请在通用填报处理");
             }
@@ -400,12 +375,24 @@ public class FuturesRollService {
     }
 
     private void edit(long family, long id, long revision, UnaryOperator<Book> change) {
+        edit(family, id, revision, false, change);
+    }
+
+    private void edit(long family, long id, long revision, boolean allowCreate, UnaryOperator<Book> change) {
         lock(family, id);
-        var row = books.find(family, id).orElseThrow(() -> new IllegalArgumentException("请先启用滚贴水账本"));
-        if (row.revision() != revision) throw stale();
-        Book previous = read(row);
+        var row = books.find(family, id).orElse(null);
+        if (row == null && !allowCreate) throw new IllegalArgumentException("请先开启滚贴水");
+        if ((row == null ? 0 : row.revision()) != revision) throw stale();
+        Book previous = row == null ? Book.empty() : read(row);
         Book next = change.apply(previous);
-        if (!next.equals(previous) && books.update(family, id, revision, write(next)) != 1) throw stale();
+        if (next.openingEquity() == null && next.groups() != previous.groups()) {
+            LocalDate firstTrade = next.groups().stream().flatMap(group -> group.trades().stream()).map(Trade::date)
+                    .min(Comparator.naturalOrder()).orElse(next.start());
+            if (!Objects.equals(firstTrade, next.start())) next = next.withStart(firstTrade);
+        }
+        if (row == null) {
+            if (books.insert(family, id, write(next)) != 1) throw stale();
+        } else if (!next.equals(previous) && books.update(family, id, revision, write(next)) != 1) throw stale();
     }
 
     private Account lock(long family, long id) {
@@ -431,7 +418,9 @@ public class FuturesRollService {
 
     private static void validateTrade(Book book, Product product, Trade trade) {
         past(trade.date());
-        if (book.start() == null || trade.date().isBefore(book.start())) throw new IllegalArgumentException("请先登记起算资金，并核对成交日期");
+        if (book.openingEquity() != null && trade.date().isBefore(book.start())) {
+            throw new IllegalArgumentException("成交日期早于历史账本起算日");
+        }
         if (!product.accepts(trade.contract()) || trade.lots() < 1 || trade.lots() > 100_000) {
             throw new IllegalArgumentException("请填写该品种的合约代码和有效手数");
         }

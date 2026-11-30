@@ -13,31 +13,31 @@
         th:text="${value == null ? '—' : '¥' + #numbers.formatDecimal(value, 1, 'COMMA', 2, 'POINT')}"></span>
   <div th:fragment="openingInputs(choices)">
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <label><span class="field-label" data-open-date-label>交易日</span><input class="field-input w-full" name="date" type="date" th:value="${today}" th:max="${today}" required></label>
+      <label><span class="field-label" data-open-date-label>交易日</span><input class="field-input w-full" name="date" type="date" th:value="${openingDraft.date}" th:min="${today.minusYears(15)}" th:max="${today}" required></label>
       <div>
         <label class="field-label" for="roll-open-contract">合约</label>
         <select id="roll-open-contract" name="contract" data-lsel required aria-describedby="roll-quote-status">
           <option th:if="${choices.contracts.isEmpty()}" value="">暂无合约</option>
-          <option th:each="c : ${choices.contracts}" th:value="${c.code}" th:text="${c.label}"
+          <option th:each="c : ${choices.contracts}" th:value="${c.code}" th:text="${c.label}" th:selected="${c.code == openingDraft.contract}"
                   th:attr="data-settlement=${c.settlement}"></option>
         </select>
         <div class="text-xs text-ink-subtle mt-1" id="roll-quote-status" data-open-quote aria-live="polite"
-             th:text="${choices.quoteDate == null ? '暂无可用行情' : '行情 ' + #temporals.format(choices.quoteDate, 'yyyy-MM-dd')}"></div>
-        <a th:href="@{${path}(tab='settings')} + '#market'" class="brass-link text-xs">补拉行情</a>
+             th:text="${choices.quoteDate != null ? '行情 ' + #temporals.format(choices.quoteDate, 'yyyy-MM-dd') : (choices.contracts.isEmpty() ? '该日期无可选合约' : '暂无行情，按合约月份列出。请以券商成交为准。')}"></div>
+        <button type="button" class="btn-ghost text-xs mt-1" data-open-refresh>补拉合约行情</button>
       </div>
-      <label><span class="field-label">手数</span><input class="field-input field-input-num w-full" name="lots" type="number" min="1" max="100000" value="1" required data-priv="amount"></label>
+      <label><span class="field-label">手数</span><input class="field-input field-input-num w-full" name="lots" type="number" min="1" max="100000" th:value="${openingDraft.lots == 0 ? 1 : openingDraft.lots}" required data-priv="amount"></label>
       <label>
         <span class="field-label" data-open-price-label>成交均价（点）</span>
-        <input class="field-input field-input-num w-full" name="price" type="number" min="0.0001" step="0.0001" aria-describedby="roll-price-hint" required data-priv="amount">
+        <input class="field-input field-input-num w-full" name="price" type="number" min="0.0001" step="0.0001" th:value="${openingDraft.price}" aria-describedby="roll-price-hint" required data-priv="amount">
         <span id="roll-price-hint" class="text-xs text-ink-subtle" data-open-price-hint>按券商成交回报填写。</span>
       </label>
-      <label data-open-fee><span class="field-label">手续费（元）</span><input class="field-input field-input-num w-full" name="fee" type="number" min="0" step="0.01" data-priv="amount"></label>
+      <label data-open-fee><span class="field-label">手续费（元）</span><input class="field-input field-input-num w-full" name="fee" type="number" min="0" step="0.01" th:value="${openingDraft.fee}" data-priv="amount"></label>
     </div>
-    <details class="mt-4 border-t border-rule pt-3">
+    <details class="mt-4 border-t border-rule pt-3" th:open="${openingDraft.index != null or openingDraft.margin != null}">
       <summary class="cursor-pointer text-sm">补充数据 · 选填</summary>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
-        <label data-open-index><span class="field-label">成交时指数（点）</span><input class="field-input field-input-num w-full" name="index" type="number" min="0.0001" step="0.0001" data-priv="amount"><span class="text-xs text-ink-subtle">用来拆分指数涨跌与贴水收益。缺少点位时，该段损益列入未归因。</span></label>
-        <label><span class="field-label">此仓位保证金参考（元）</span><input class="field-input field-input-num w-full" name="margin" type="number" min="0" step="0.01" data-priv="amount"></label>
+        <label data-open-index><span class="field-label">成交时指数（点）</span><input class="field-input field-input-num w-full" name="index" type="number" min="0.0001" step="0.0001" th:value="${openingDraft.index}" data-priv="amount"><span class="text-xs text-ink-subtle">用来拆分指数涨跌与贴水收益。缺少点位时，该段损益列入未归因。</span></label>
+        <label><span class="field-label">此仓位保证金参考（元）</span><input class="field-input field-input-num w-full" name="margin" type="number" min="0" step="0.01" th:value="${openingDraft.margin}" data-priv="amount"></label>
       </div>
     </details>
   </div>

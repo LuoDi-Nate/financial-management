@@ -5,6 +5,9 @@ document.querySelectorAll('[data-roll-open]').forEach(form => {
   const status = form.querySelector('[data-open-quote]');
   const priceHint = form.querySelector('[data-open-price-hint]');
   const submit = form.querySelector('button[value=open]');
+  const refresh = form.querySelector('[data-open-refresh]');
+  const queryForForm = () => new URLSearchParams({ product: product.value, date: date.value });
+  let displayedQuery = queryForForm().toString();
   let request;
 
   function showPriceFields() {
@@ -21,45 +24,62 @@ document.querySelectorAll('[data-roll-open]').forEach(form => {
       : '按券商成交回报填写。';
   }
 
-  async function updateContracts() {
+  async function updateContracts(reload = false) {
     request?.abort();
     const controller = new AbortController();
     request = controller;
+    const query = queryForForm();
+    const keep = displayedQuery === query.toString() && !!contract.value;
     const previous = contract.value;
     submit.disabled = true;
-    contract.replaceChildren(new Option('查询合约中…', ''));
-    status.textContent = '';
+    refresh.disabled = true;
+    if (!keep) contract.replaceChildren(new Option('查询合约中…', ''));
     showPriceFields();
     if (!date.value || !date.validity.valid) {
       contract.replaceChildren(new Option('请选择有效日期', ''));
+      displayedQuery = null;
+      status.textContent = '请选择有效日期。';
       return;
     }
+    status.textContent = reload ? '正在补拉行情…' : '正在查询合约…';
     try {
-      const query = new URLSearchParams({ product: product.value, date: date.value });
-      const response = await fetch(`${form.dataset.choices}?${query}`, { signal: controller.signal });
+      const options = { signal: controller.signal };
+      if (reload) {
+        options.method = 'POST';
+        options.body = new URLSearchParams(Array.from(form.querySelectorAll('input[type=hidden][name]'),
+          input => [input.name, input.value]));
+      }
+      const response = await fetch(`${form.dataset.choices}?${query}`, options);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const { quoteDate, contracts } = await response.json();
       if (controller.signal.aborted) return;
-      const options = contracts.map(choice => {
+      const choices = contracts.map(choice => {
         const option = new Option(choice.label, choice.code);
         if (choice.settlement != null) option.dataset.settlement = choice.settlement;
         return option;
       });
-      contract.replaceChildren(...(options.length ? options : [new Option('暂无合约', '')]));
+      contract.replaceChildren(...(choices.length ? choices : [new Option('暂无合约', '')]));
+      displayedQuery = query.toString();
       if (contracts.some(choice => choice.code === previous)) contract.value = previous;
-      status.textContent = quoteDate ? `行情 ${quoteDate}` : '暂无可用行情';
-      submit.disabled = options.length === 0;
+      status.textContent = quoteDate ? `行情 ${quoteDate}` : choices.length
+        ? '暂无行情，按合约月份列出。请以券商成交为准。' : '该日期无可选合约。';
     } catch (error) {
       if (controller.signal.aborted) return;
-      contract.replaceChildren(new Option('合约查询失败', ''));
-      status.textContent = '请重选日期或标的再试。';
+      if (!keep) contract.replaceChildren(new Option('合约查询失败', ''));
+      status.textContent = keep ? '补拉失败，可继续使用当前列表。' : '合约查询失败，请重试。';
+    } finally {
+      if (!controller.signal.aborted) {
+        submit.disabled = !contract.value;
+        refresh.disabled = false;
+        showPriceFields();
+      }
     }
-    showPriceFields();
   }
 
-  [product, date].forEach(input => input.addEventListener('change', updateContracts));
+  [product, date].forEach(input => input.addEventListener('change', () => updateContracts()));
+  refresh.addEventListener('click', () => updateContracts(true));
   contract.addEventListener('change', showPriceFields);
-  const priceDrafts = { OPEN: price.value, BASELINE: '' };
+  const priceDrafts = { OPEN: '', BASELINE: '', [kind.value]: price.value };
   let previousKind = kind.value;
   kind.addEventListener('change', () => {
     priceDrafts[previousKind] = price.value;

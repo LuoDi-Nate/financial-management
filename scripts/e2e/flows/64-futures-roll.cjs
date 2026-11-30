@@ -18,7 +18,7 @@ function fixtureDatabase() {
 }
 
 module.exports = {
-  name: '64-futures-roll', title: '资金、两组持仓、分腿换月与券商权益入账', fixture: 'FUTURES_FIXTURE',
+  name: '64-futures-roll', title: '空行情开仓、账户划转、分腿换月与券商权益入账', fixture: 'FUTURES_FIXTURE',
   async run(ui) {
     ui.flow = this.name;
     const { name, args } = fixtureDatabase();
@@ -31,9 +31,10 @@ module.exports = {
     const contracts = Object.fromEntries([[ic, 900], [next, 300], [im, 200]].map(([contract, volume]) =>
       [contract, { contract, close: 6010, settlement: 6000, volume, openInterest: 1000 }]));
     const quotes = JSON.stringify({ date, contracts, indices: { IC: 6030, IM: 6030 } });
-    execFileSync('mysql', args, { input: `REPLACE INTO futures_roll_market_day(trade_date, market_json) VALUES ('${date}', '${quotes}')` });
+    execFileSync('mysql', args, { input: 'DELETE FROM futures_roll_market_day' });
     const wizard = '#account-wizard form';
     const fund = '[data-roll-fund]';
+    const open = '[data-roll-open]';
     await ui.goto('/accounts/new');
     await ui.fillByName('displayName', '合成期货账户', wizard);
     await ui.pickLsel('type', 'FUTURES', wizard);
@@ -47,19 +48,43 @@ module.exports = {
     await ui.assert(await ui.page.locator(futuresLink).innerText() === '开启滚贴水', '未开始时显示开启操作');
     await ui.page.setViewportSize({ width: 390, height: 844 });
     await ui.visible(futuresLink, '手机账户行可开启滚贴水');
-    await ui.click(futuresLink, '从手机账户行打开期货起算表单');
-    await ui.assert(await ui.page.locator(`${fund} select[name=fundingMethod]`).inputValue() === 'direct', '默认直接录入');
-    await ui.assert(await ui.page.locator(`${fund} [data-funding-field=source]`).isHidden(), '默认隐藏划转账户');
-    await ui.assert(await ui.page.locator(`${fund} [data-funding-field=existing]`).isHidden(), '默认隐藏已记划转');
+    await ui.click(futuresLink, '从手机账户行打开首笔持仓表单');
+    await ui.assert(await ui.page.locator(fund).count() === 0, '开通不要求起算资金');
+    await ui.seesText('暂无行情，按合约月份列出', '空缓存显示带来源提示的合约候选');
+    await ui.pickLsel('product', 'IM', open);
+    await ui.page.waitForFunction(open => document.querySelector(`${open} select[name=contract]`)?.value.startsWith('IM'), open);
+    const contractPicker = ui.page.locator(`${open} select[name=contract]`);
+    const candidate = await contractPicker.locator('option').last().getAttribute('value');
+    await ui.pickLsel('contract', candidate, open);
+    await ui.fillByName('price', 6000, open);
+    const retry = `**/accounts/${account}/futures-roll/contracts?*`;
+    await ui.page.route(retry, route => route.request().method() === 'POST' ? route.abort() : route.fallback());
+    await ui.click(`${open} [data-open-refresh]`, '本页补拉时模拟网络失败');
+    await ui.seesText('补拉失败，可继续使用当前列表', '网络失败保留当前列表');
+    await ui.assert(await contractPicker.inputValue() === candidate, '失败保留选中合约');
+    await ui.assert(await ui.page.locator(`${open} input[name=price]`).inputValue() === '6000', '失败保留已填价格');
+    await ui.page.unroute(retry);
+    if (process.env.FUTURES_SCREENSHOT_SETUP) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT_SETUP, fullPage: true });
     const transfersBefore = db.num('SELECT COUNT(*) FROM transfer');
-    await ui.fillByName('amount', 700000, fund);
-    await ui.click('button[value=fund]', '直接录入 70 万开启滚贴水');
-    await ui.visible('[data-flash-ok]', '直接开启成功');
-    await ui.seesText('700,000.00', '直接开户金额显示在摘要');
     const balance = `SELECT end_balance FROM period_snapshot s JOIN period p ON p.id=s.period_id WHERE s.account_id=${account} AND '${date}' BETWEEN p.period_start AND p.period_end`;
-    await ui.assert(db.num(balance) === 700000, '首次金额进入通用余额快照');
-    await ui.assert(db.num('SELECT COUNT(*) FROM transfer') === transfersBefore, '直接录入未生成划转');
-    await ui.assert(db.num(`SELECT COUNT(*) FROM cash_flow WHERE account_id=${account}`) === 0, '初始资本未记为账户收入');
+    const beforeOpening = db.num(balance);
+    await ui.click(`${open} button[value=open]`, '无行情无资金记录仍可登记实际成交');
+    await ui.visible('[data-flash-ok]', '直接开启成功');
+    await ui.assert(db.num(balance) === beforeOpening, '开通不创建余额快照');
+    await ui.assert(db.num('SELECT COUNT(*) FROM transfer') === transfersBefore, '开通不生成划转');
+    await ui.assert(db.num(`SELECT COUNT(*) FROM cash_flow WHERE account_id=${account}`) === 0, '开通不生成账户收支');
+    await ui.click('a:text-is("记录与核对")', '进入记录页办理普通账户划转');
+    const source = 1;
+    const fromBalance = balance.replace(`s.account_id=${account} `, `s.account_id=${source} `);
+    const beforeTransfer = db.num(fromBalance);
+    await ui.pickLsel('source', String(source), fund);
+    await ui.fillByName('amount', 120, fund);
+    await ui.click(`${fund} button[value=fund]`, '从现有账户转入现金');
+    await ui.visible('[data-flash-ok]', '划转成功');
+    await ui.assert(db.num('SELECT COUNT(*) FROM transfer') === transfersBefore + 1, '只生成一笔通用划转');
+    await ui.assert(db.num(fromBalance) === beforeTransfer - 120 && db.num(balance) === 120, '划转同步两边的余额');
+    const afterTransfer = db.num(balance);
+    execFileSync('mysql', args, { input: `REPLACE INTO futures_roll_market_day(trade_date, market_json) VALUES ('${date}', '${quotes}')` });
     await ui.goto(`/entry?account=${account}`);
     const refreshEndpoint = '/entry/refresh-stocks';
     const entryRefresh = `button[hx-post="${refreshEndpoint}"]`;
@@ -70,7 +95,7 @@ module.exports = {
     await ui.click(entryRefresh, '点击原估值刷新按钮');
     await ui.assert((await entryResult).ok(), '填报按钮实际触发全家刷新');
     await ui.seesText('期货行情', '原按钮反馈包含期货行情');
-    await ui.assert(db.num(balance) === 700000, '刷新行情后期货已记余额仍为录入值');
+    await ui.assert(db.num(balance) === afterTransfer, '刷新行情后期货已记余额不变');
 
     await ui.goto('/dashboard?range=3M&currency=CNY');
     const dashboardRefresh = 'button[aria-label="刷新全家资产"]';
@@ -93,27 +118,23 @@ module.exports = {
     await ui.assert((await dashboardResult).ok(), '仪表盘使用同一全家刷新接口');
     await ui.assert((await redraw).ok(), '仪表盘刷新后以原币种和时间筛选重绘');
     await ui.seesText('期货行情', '仪表盘显示期货行情拉取反馈');
-    await ui.assert(db.num(balance) === 700000, '仪表盘刷新走同一期货入账口径');
+    await ui.assert(db.num(balance) === afterTransfer, '仪表盘刷新走同一期货入账口径');
     await ui.goto('/accounts?type=FUTURES');
     await ui.assert(await ui.page.locator(futuresLink).innerText() === '滚贴水账本', '保存后入口显示账本');
+    await ui.click(futuresLink, '从账户簿再次打开滚贴水');
+    await ui.click('a:text-is("开仓一个滚贴水")', '打开新增持仓表单');
+    const retryResult = ui.page.waitForResponse(response => response.request().method() === 'POST'
+      && new URL(response.url()).pathname === `/accounts/${account}/futures-roll/contracts`);
+    await ui.click(`${open} [data-open-refresh]`, '通过页面实际补拉合约');
+    const response = await retryResult;
+    await ui.assert(response.ok() && (await response.json()).contracts.length > 0, '补拉接口返回可用合约');
     await ui.page.setViewportSize({ width: 1440, height: 900 });
     await ui.goto('/accounts/7');
     await ui.click('[data-futures-roll-link]', '从账户详情进入');
-    await ui.click('button[value=enable]', '启用账本');
-    await ui.pickLsel('fundingMethod', 'transfer', fund);
-    await ui.fillByName('amount', 700000, fund);
-    const source = db.num(`SELECT a.id FROM account a JOIN period_snapshot s ON s.account_id=a.id
-      JOIN period p ON p.id=s.period_id AND p.family_id=a.family_id
-      WHERE a.family_id=1 AND a.id<>7 AND a.type='CASH' AND a.currency='CNY' AND a.archived_at IS NULL
-      AND s.end_balance >= 700000 AND '${date}' BETWEEN p.period_start AND p.period_end
-      ORDER BY a.id LIMIT 1`);
-    if (!await ui.pickLsel('source', source, fund)) throw new Error('找不到合成划转来源');
-    await ui.click('button[value=fund]', '经通用划转登记起算资金');
-    await ui.visible('[data-flash-ok]', '资金保存成功');
-    await ui.seesText('700,000.00', '无仓位时显示起算权益');
-    const open = '[data-roll-open]';
+    const existingBalance = `SELECT end_balance FROM period_snapshot s JOIN period p ON p.id=s.period_id WHERE s.account_id=7 AND '${date}' BETWEEN p.period_start AND p.period_end`;
+    const previousBalance = db.num(existingBalance);
     for (const [product, cycle, contract, lots, margin] of [['IC','QUARTER',ic,2,240000], ['IM','MONTH',im,1,160000]]) {
-      await ui.click('a:text-is("开仓一个滚贴水")', '开仓一个滚贴水');
+      if (product === 'IM') await ui.click('a:text-is("开仓一个滚贴水")', '再开一组滚贴水');
       await ui.pickLsel('product', product, open);
       await ui.pickLsel('cycle', cycle, open);
       await ui.page.waitForFunction(({ open, contract }) =>
@@ -130,7 +151,10 @@ module.exports = {
         await ui.fillByName('price', 6000, open);
       } else {
         await ui.pickLsel('kind', 'BASELINE', open);
-        await ui.assert(await ui.page.locator(`${open} input[name=price]`).evaluate(input => !input.required && input.placeholder === '6000'), '接入已有仓位可采用当日结算价');
+        const marketDay = JSON.parse(db.one(`SELECT market_json FROM futures_roll_market_day WHERE trade_date='${date}'`));
+        const settlement = marketDay.contracts[im].settlement;
+        await ui.assert(await ui.page.locator(`${open} input[name=price]`).evaluate((input, expected) =>
+          !input.required && !input.value && Number(input.placeholder) === expected, settlement), '接入已有仓位可采用当日结算价');
       }
       if (product === 'IC') await ui.fillByName('fee', 0, open);
       await ui.click(`${open} summary:has-text("补充数据")`, '打开补充数据');
@@ -138,6 +162,7 @@ module.exports = {
       await ui.click('button[value=open]', '保存滚贴水仓位');
       await ui.visible('[data-flash-ok]', '仓位保存成功');
     }
+    await ui.assert(db.num(existingBalance) === previousBalance, '已有余额账户开通和新增组都保留原余额');
     await ui.assert(await ui.page.locator('[data-roll-group]').count() === 2, '两组仓位独立展示');
     await ui.assert(await ui.page.locator('[data-roll-fund], [data-roll-settings], [data-roll-trade]').count() === 0, '总览不加载录入或设置表单');
     await ui.click('a:text-is("记录与核对")', '进入记录与核对');
@@ -235,10 +260,10 @@ module.exports = {
     const alreadyRecorded = db.num(sourceBalance);
     await ui.goto('/accounts?type=FUTURES');
     await ui.click(`[data-futures-roll-link][href="/accounts/${recorded}/futures-roll"]:visible`, '开启已有余额的账户');
-    await ui.fillByName('amount', 500000, fund);
-    await ui.click('button[value=fund]', '仅登记策略起点');
-    await ui.visible('[data-flash-ok]', '已有余额的策略起点保存成功');
-    await ui.assert(db.num(sourceBalance) === alreadyRecorded, '策略起点保留已有余额');
+    await ui.fillByName('price', 6000, open);
+    await ui.click(`${open} button[value=open]`, '用首笔持仓开启已有余额账户');
+    await ui.visible('[data-flash-ok]', '已有余额的账户开通成功');
+    await ui.assert(db.num(sourceBalance) === alreadyRecorded, '开通保留已有余额');
   },
   async cleanup() {
     if (baseline) {

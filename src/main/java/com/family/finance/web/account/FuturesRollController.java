@@ -8,6 +8,7 @@ import com.family.finance.service.futures.FuturesRollMarket;
 import com.family.finance.service.futures.FuturesRollService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -63,7 +64,15 @@ public class FuturesRollController {
         model.addAttribute("today", FuturesRollMarket.today());
         model.addAttribute("scope", scope);
         model.addAttribute("tab", activeTab);
-        if ("open".equals(activeTab)) model.addAttribute("openingContracts", market.contracts(Product.IC, FuturesRollMarket.today()));
+        if ("open".equals(activeTab) || "setup".equals(activeTab)) {
+            Form draft = model.getAttribute("openingDraft") instanceof Form form ? form : new Form();
+            if (draft.product == null) draft.product = Product.IC;
+            if (draft.kind == null || draft.kind.exits()) draft.kind = Kind.OPEN;
+            LocalDate today = FuturesRollMarket.today();
+            if (draft.date == null || draft.date.isAfter(today) || draft.date.isBefore(today.minusYears(15))) draft.date = today;
+            model.addAttribute("openingDraft", draft);
+            model.addAttribute("openingContracts", market.contracts(draft.product, draft.date));
+        }
         model.addAttribute("profit", switch (scope) {
             case "day" -> view.daily();
             case "month" -> view.monthly();
@@ -75,9 +84,19 @@ public class FuturesRollController {
     @GetMapping("/contracts")
     @ResponseBody
     public FuturesRollMarket.ContractChoices contracts(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long id,
-                                                      @RequestParam Product product, @RequestParam LocalDate date) {
+                                                      @RequestParam Product product,
+                                                      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         service.requireAccount(me.getFamilyId(), id);
         return market.contracts(product, date);
+    }
+
+    @PostMapping("/contracts")
+    @ResponseBody
+    public FuturesRollMarket.ContractChoices refreshContracts(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long id,
+                                                             @RequestParam Product product,
+                                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        service.requireAccount(me.getFamilyId(), id);
+        return market.refreshContracts(product, date);
     }
 
     @PostMapping
@@ -128,6 +147,7 @@ public class FuturesRollController {
             flash.addFlashAttribute("flashOk", message);
         } catch (IllegalArgumentException ex) {
             flash.addFlashAttribute("flashErr", ex.getMessage());
+            if ("open".equals(returnTab)) flash.addFlashAttribute("openingDraft", form);
             if ("close".equals(returnTab)) {
                 flash.addAttribute("group", form.group);
                 flash.addAttribute("contract", code(form.contract));
@@ -160,8 +180,8 @@ public class FuturesRollController {
         private Product product;
         private Cycle cycle;
         private Kind kind;
-        private LocalDate date;
-        private LocalDate deadline;
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) private LocalDate date;
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) private LocalDate deadline;
         private String contract;
         private String target;
         private String sessions;
