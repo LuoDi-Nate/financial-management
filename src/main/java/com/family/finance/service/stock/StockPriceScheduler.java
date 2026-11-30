@@ -96,11 +96,12 @@ public class StockPriceScheduler {
         }
     }
 
-    void refreshFuturesQuotes() {
+    int refreshFuturesQuotes() {
         try {
-            futuresRollMarket.refreshRecent();
+            return futuresRollMarket.refreshRecent();
         } catch (RuntimeException e) {
             log.warn("期货公共行情同步失败", e);
+            return 0;
         }
     }
 

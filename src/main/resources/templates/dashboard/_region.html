@@ -5,7 +5,8 @@
      th:hx-get="@{/dashboard(range=${range},asof=${asof},currency=${currency},accounts=${accountsCsv})}"
      hx-target="#dashboard-region"
      hx-swap="outerHTML"
-     hx-trigger="visibilitychange[document.visibilityState === 'visible'] from:document delay:200ms, every 90s">
+     hx-sync="this:drop"
+     hx-trigger="visibilitychange[document.visibilityState === 'visible'] from:document delay:200ms, every 90s, family-assets-refreshed from:body">
   <section class="mb-10 fade-in">
     <div class="flex items-end justify-between flex-wrap gap-6 mb-6">
       <div>
@@ -195,13 +196,24 @@
        现在净资产占近满宽(露出右侧一角暗示可滑)、字号升档,其余 4 个横滑 + scroll-snap。
        sm 起恢复网格 → PC 零回归。 -->
   <section class="kpi-band grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 grid-hairline mb-6 lg:mb-8">
-    <a th:href="@{/checkup}" th:if="${famMetrics.contains('net_worth')}" class="kpi-card group no-underline relative hover:bg-card-soft transition-colors">
-      <span class="kpi-eyebrow">净资产 <th:block th:insert="~{fragments/_kpi-info :: i('总资产 − 总负债。含全部未归档账户(现金/股票/理财/房产/加密/贵金属/保险/其他 与 贷款),按本位币换算。', ${calc.netWorth})}"/></span>
+    <div th:if="${famMetrics.contains('net_worth')}" class="kpi-card group hover:bg-card-soft transition-colors">
+      <a th:href="@{/checkup}" class="block no-underline">
+      <span class="kpi-eyebrow pr-8">净资产 <th:block th:insert="~{fragments/_kpi-info :: i('总资产 − 总负债。含全部未归档账户(现金/股票/理财/房产/加密/贵金属/保险/其他 与 贷款),按本位币换算。', ${calc.netWorth})}"/></span>
       <div class="kpi-value tnum" data-priv th:text="${kpiNetWorth}">¥0</div>
       <div class="kpi-delta"
            th:classappend="${kpiDelta != null and kpiDelta.startsWith('+') ? ' num-pos' : (kpiDelta != null and kpiDelta.startsWith('-') ? ' num-neg' : '')}"
            data-priv th:text="${kpiDelta}">—</div>
-    </a>
+      </a>
+      <button type="button" class="kpi-refresh" aria-label="刷新全家资产" title="刷新全家资产"
+              th:hx-post="@{/entry/refresh-stocks}" hx-target="#refresh-toast" hx-swap="innerHTML"
+              hx-disabled-elt="this" hx-sync="#dashboard-region:replace">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>
+        </svg>
+      </button>
+    </div>
     <a href="/checkup#allocation" th:if="${famMetrics.contains('total_assets')}" class="kpi-card group no-underline relative hover:bg-card-soft transition-colors">
       <span class="kpi-eyebrow">总资产 <th:block th:insert="~{fragments/_kpi-info :: i('除贷款外的全部资产类型合计:现金 / 股票 / 理财 / 房产 / 加密 / 贵金属 / 保险 / 其他。', ${calc.totalAssets})}"/></span>
       <div class="kpi-value tnum" data-priv th:text="${kpiAssets}">¥0</div>

@@ -1,6 +1,7 @@
 package com.family.finance.service.stock;
 
 import com.family.finance.domain.stock.Market;
+import com.family.finance.service.broker.BrokerSyncService;
 import com.family.finance.service.fund.FundNavService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -8,13 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-/**
- * v1.30 · 两个刷新按钮(持仓页「刷新持仓估值」、填报页「刷新估值」)的<b>唯一入口</b>(tech-design/v1.30.md 选型五)。
- *
- * <p>以前两处各写了一份 {@code List.of(US, CN, HK, CRYPTO, METAL)} 循环;v0.14 就因为分母写死出过「4/3」。
- * 这次要加基金、还要点名失败的基金(FR-963),再复制一遍就是第三份 —— 收口到这里,两个按钮只调它
- * (护栏 {@code v130-ONE-REFRESH-ENTRY})。顺序:股票各市场拉价 → 基金净值 / 货币基金结转 → 估值写回。</p>
- */
+/** 仪表盘、填报页和持仓页共用的家庭资产刷新。 */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -26,12 +21,20 @@ public class ValuationRefreshService {
     private final StockPriceScheduler scheduler;
     private final FundNavService fundNavService;
     private final AccountValuationService valuationService;
+    private final BrokerSyncService brokerSyncService;
 
-    public record RefreshReport(int marketsOk, int marketsTotal, FundNavService.Report funds, int accountsRefreshed) {
+    public record RefreshReport(int marketsOk, int marketsTotal, int futuresQuoteDays, FundNavService.Report funds,
+                                BrokerSyncService.BatchSync brokers, Integer accountsRefreshed) {
         public boolean allMarketsOk() { return marketsOk == marketsTotal; }
     }
 
     public RefreshReport refreshFamily(long familyId, Long memberId) {
+        BrokerSyncService.BatchSync brokers = null;
+        try {
+            brokers = brokerSyncService.syncEnabled(familyId, memberId);
+        } catch (Exception e) {
+            log.warn("refresh · broker batch failed", e);
+        }
         int ok = 0;
         for (Market mk : MARKETS) {
             try {
@@ -41,7 +44,7 @@ public class ValuationRefreshService {
                 log.warn("refresh · fetchMarket failed · market={}: {}", mk, e.toString());
             }
         }
-        scheduler.refreshFuturesQuotes();
+        int futuresQuoteDays = scheduler.refreshFuturesQuotes();
         FundNavService.Report funds;
         try {
             funds = fundNavService.refresh(familyId, FundNavService.BUTTON_THROTTLE);
@@ -49,13 +52,13 @@ public class ValuationRefreshService {
             log.warn("refresh · 基金净值同步失败: {}", e.toString());
             funds = new FundNavService.Report(0, 0, List.of("基金净值同步出错"), 0);
         }
-        int accounts = 0;
+        Integer accounts = null;
         try {
             accounts = valuationService.refreshAllForFamily(familyId, AccountValuationService.TriggerKind.MANUAL, memberId);
         } catch (Exception e) {
             log.warn("refresh · valuation refresh failed: {}", e.toString());
         }
-        return new RefreshReport(ok, MARKETS.size(), funds, accounts);
+        return new RefreshReport(ok, MARKETS.size(), futuresQuoteDays, funds, brokers, accounts);
     }
 
     /** 给 toast / 持仓页提示用的一句话(FR-963:点名没拉到的基金) */
@@ -64,11 +67,18 @@ public class ValuationRefreshService {
         if (r.allMarketsOk()) sb.append(r.marketsTotal()).append(" 市场估值已刷新");
         else if (r.marketsOk() > 0) sb.append("仅 ").append(r.marketsOk()).append("/").append(r.marketsTotal()).append(" 市场估值刷新成功");
         else sb.append(r.marketsTotal()).append(" 市场估值均刷新失败 · 上游限流/网络");
+        if (r.futuresQuoteDays() > 0) sb.append(" · 期货行情已核对 ").append(r.futuresQuoteDays()).append(" 个交易日");
+        else sb.append(" · 本次未拉到期货行情");
         if (r.funds() != null && r.funds().any()) {
             sb.append(" · ").append(r.funds().navRows()).append(" 只基金");
             if (r.funds().mmfAccrued() > 0) sb.append("(货币基金结转 ").append(r.funds().mmfAccrued()).append(" 只)");
         }
-        sb.append(" · ").append(r.accountsRefreshed()).append(" 账户");
+        if (r.brokers() == null) sb.append(" · 券商同步失败");
+        else if (r.brokers().attempted() > 0) {
+            sb.append(" · 券商同步 ").append(r.brokers().succeeded()).append("/").append(r.brokers().attempted()).append(" 个账户");
+        }
+        if (r.accountsRefreshed() == null) sb.append(" · 账户估值写入失败");
+        else sb.append(" · 已重算 ").append(r.accountsRefreshed()).append(" 个账户");
         if (r.funds() != null && !r.funds().failed().isEmpty()) {
             sb.append(" · 没拉到:").append(String.join(";", r.funds().failed()));
         }
@@ -76,6 +86,8 @@ public class ValuationRefreshService {
     }
 
     public static boolean clean(RefreshReport r) {
-        return r.allMarketsOk() && (r.funds() == null || r.funds().failed().isEmpty());
+        return r.allMarketsOk() && r.futuresQuoteDays() > 0 && r.accountsRefreshed() != null
+                && r.funds().failed().isEmpty() && r.brokers() != null
+                && r.brokers().succeeded() == r.brokers().attempted();
     }
 }

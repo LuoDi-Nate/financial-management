@@ -15,6 +15,9 @@ rg -q 'entry.addTransfer\(' "$java/service/futures/FuturesRollService.java"
 rg -q 'data-roll-entry' src/main/resources/templates/entry/index.html
 rg -q 'type == AccountType.FUTURES' "$java/web/entry/EntryController.java"
 rg -q 'scheduler.refreshFuturesQuotes\(\)' "$java/service/stock/ValuationRefreshService.java"
+rg -qF 'th:hx-post="@{/entry/refresh-stocks}"' src/main/resources/templates/dashboard/_region.html
+rg -qF 'family-assets-refreshed from:body' src/main/resources/templates/dashboard/_region.html
+rg -qF 'response.setHeader("HX-Trigger-After-Settle", "family-assets-refreshed")' "$java/web/entry/EntryController.java"
 rg -q 'data-roll-close-link' src/main/resources/templates/accounts/futures-roll.html
 rg -q 'name="confirmDeletion" value="true" required' src/main/resources/templates/accounts/futures-roll.html
 node --check scripts/e2e/flows/64-futures-roll.cjs

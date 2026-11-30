@@ -51,9 +51,9 @@ public class FuturesRollMarket {
         return days;
     }
 
-    public void refreshRecent() {
+    public int refreshRecent() {
         LocalDate today = today();
-        refresh(today.minusDays(5), today);
+        return refresh(today.minusDays(5), today);
     }
 
     public record ContractChoice(String code, String label, BigDecimal settlement) {}

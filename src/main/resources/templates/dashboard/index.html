@@ -21,6 +21,7 @@
            而不是先听完几十个 section),视觉上它本来就在阅读顺序的起点。 */-->
     <th:block th:replace="~{fragments/_toc :: rail(${tocItems})}"></th:block>
     <div class="toc-cols-main">
+      <div id="refresh-toast" role="status" aria-live="polite"></div>
       <!-- v0.11.6 · 目标进度 + AI洞察 已下移到 region 内「KPI 总览之后」(先看家底再看目标/洞察)· 见 _region.html -->
       <div id="dashboard-region" th:replace="~{dashboard/_region :: region}"></div>
       <!-- v1.1 评审修订:资产透视直接内嵌仪表盘(region 外 · 不随币种镜头 HTMX 重刷 · 本位币口径) -->

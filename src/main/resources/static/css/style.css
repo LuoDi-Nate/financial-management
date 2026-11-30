@@ -374,6 +374,22 @@ select:not(.field-input), textarea:not(.field-input) { border-radius: var(--r-md
   transition: border-color 180ms ease;
 }
 .kpi-card:hover { border-color: var(--ink-soft); }
+.kpi-refresh {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  color: var(--ink-soft);
+}
+.kpi-refresh:hover, .kpi-refresh:focus-visible { color: var(--ink); background: var(--card-soft); }
+.kpi-refresh:disabled { cursor: wait; }
+@media (prefers-reduced-motion: no-preference) {
+  .kpi-refresh.htmx-request svg { animation: spin 1s linear infinite; }
+}
 .kpi-eyebrow {
   font-family: "JetBrains Mono", monospace;
   font-size: calc(10px * var(--fs-scale,1));

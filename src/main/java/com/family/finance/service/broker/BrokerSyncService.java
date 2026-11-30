@@ -142,17 +142,24 @@ public class BrokerSyncService {
         });
     }
 
-    /** cron 用:同步所有 enabled 的关联账户。 */
+    public record BatchSync(int succeeded, int attempted) {}
+
     public int syncAllEnabled(long familyId, Long memberId) {
+        return syncEnabled(familyId, memberId).succeeded();
+    }
+
+    /** 同步所有已启用的关联账户，失败仍保留各账户的同步状态。 */
+    public BatchSync syncEnabled(long familyId, Long memberId) {
+        var links = linkMapper.findEnabledByFamily(familyId);
         int ok = 0;
-        for (BrokerLink link : linkMapper.findEnabledByFamily(familyId)) {
+        for (BrokerLink link : links) {
             try { sync(familyId, link.getAccountId(), memberId); ok++; }
             catch (Exception e) {
                 // sync() 里已经把失败落库了,这里只记日志(别重复写,免得覆盖更具体的那条)
                 log.warn("broker-sync fail · account={}: {}", link.getAccountId(), e.toString());
             }
         }
-        return ok;
+        return new BatchSync(ok, links.size());
     }
 
     /**

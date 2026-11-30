@@ -61,7 +61,39 @@ module.exports = {
     await ui.assert(db.num('SELECT COUNT(*) FROM transfer') === transfersBefore, '直接录入未生成划转');
     await ui.assert(db.num(`SELECT COUNT(*) FROM cash_flow WHERE account_id=${account}`) === 0, '初始资本未记为账户收入');
     await ui.goto(`/entry?account=${account}`);
-    await ui.visible('button[hx-post="/entry/refresh-stocks"]', '只看期货账户时也显示原估值刷新按钮');
+    const refreshEndpoint = '/entry/refresh-stocks';
+    const entryRefresh = `button[hx-post="${refreshEndpoint}"]`;
+    const waitForRefresh = () => ui.page.waitForResponse(response =>
+      new URL(response.url()).pathname === refreshEndpoint && response.request().method() === 'POST', { timeout: 120000 });
+    await ui.visible(entryRefresh, '只看期货账户时也显示原估值刷新按钮');
+    const entryResult = waitForRefresh();
+    await ui.click(entryRefresh, '点击原估值刷新按钮');
+    await ui.assert((await entryResult).ok(), '填报按钮实际触发全家刷新');
+    await ui.seesText('期货行情', '原按钮反馈包含期货行情');
+    await ui.assert(db.num(balance) === 700000, '刷新行情后期货已记余额仍为录入值');
+
+    await ui.goto('/dashboard?range=3M&currency=CNY');
+    const dashboardRefresh = 'button[aria-label="刷新全家资产"]';
+    await ui.visible(dashboardRefresh, '手机可见净资产卡片右上角的刷新图标');
+    const refreshButton = ui.page.locator(dashboardRefresh);
+    await refreshButton.scrollIntoViewIfNeeded();
+    await ui.assert(await refreshButton.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      const card = button.closest('.kpi-card').getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return button.contains(hit) && box.right <= card.right && box.left > card.left + card.width / 2;
+    }), '手机图标位于卡片右上且点得到');
+    const dashboardResult = waitForRefresh();
+    const redraw = ui.page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === '/dashboard' && url.searchParams.get('range') === '3M'
+        && url.searchParams.get('currency') === 'CNY' && response.request().headers()['hx-request'] === 'true';
+    }, { timeout: 120000 });
+    await ui.click(dashboardRefresh, '点击净资产卡片刷新图标');
+    await ui.assert((await dashboardResult).ok(), '仪表盘使用同一全家刷新接口');
+    await ui.assert((await redraw).ok(), '仪表盘刷新后以原币种和时间筛选重绘');
+    await ui.seesText('期货行情', '仪表盘显示期货行情拉取反馈');
+    await ui.assert(db.num(balance) === 700000, '仪表盘刷新走同一期货入账口径');
     await ui.goto('/accounts?type=FUTURES');
     await ui.assert(await ui.page.locator(futuresLink).innerText() === '滚贴水账本', '保存后入口显示账本');
     await ui.page.setViewportSize({ width: 1440, height: 900 });

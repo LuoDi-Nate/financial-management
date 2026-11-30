@@ -356,7 +356,7 @@ public class EntryController {
      * </ol>
      */
     @PostMapping("/entry/refresh-stocks")
-    public String refreshStocks(@AuthenticationPrincipal MemberPrincipal me, Model model) {
+    public String refreshStocks(@AuthenticationPrincipal MemberPrincipal me, Model model, HttpServletResponse response) {
         if (!refreshRateLimiter.tryAcquire(me.getFamilyId())) {
             long wait = refreshRateLimiter.secondsUntilNextAllowed(me.getFamilyId());
             model.addAttribute("toastKind", "rust");
@@ -364,13 +364,12 @@ public class EntryController {
             model.addAttribute("toastText", "操作太频繁 · 请 " + wait + " 秒后再试");
             return "entry/_refresh-toast :: toast";
         }
-        // v1.30 · 市场 + 基金 + 估值写回收口到 ValuationRefreshService(两个刷新按钮只调它 · 护栏 v130-ONE-REFRESH-ENTRY)
-        //   (v0.14 修过的「分母写死」问题随之收口:市场清单单一来源是 ValuationRefreshService.MARKETS)
         var r = valuationRefreshService.refreshFamily(me.getFamilyId(), me.getMemberId());
         boolean clean = com.family.finance.service.stock.ValuationRefreshService.clean(r);
         model.addAttribute("toastKind", clean ? "forest" : "rust");
-        model.addAttribute("toastIcon", clean ? "check" : (r.marketsOk() == 0 ? "fail" : "warn"));
+        model.addAttribute("toastIcon", clean ? "check" : "warn");
         model.addAttribute("toastText", com.family.finance.service.stock.ValuationRefreshService.summary(r));
+        response.setHeader("HX-Trigger-After-Settle", "family-assets-refreshed");
         return "entry/_refresh-toast :: toast";
     }
 
