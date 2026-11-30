@@ -2,7 +2,7 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.44.0] · Beta · 期货账户滚贴水账本
+## [v1.44.0] · 2026-11-30 · 期货账户滚贴水账本
 
 - 账户账本按总览、记录与核对、设置组织。开仓按标的与日期选择合约，默认选近期主力，并标出次主力。新成交填实际均价，接入已有仓可带入同日结算价。
 - 合约与指数日行情跟随通用 A 股定时拉价及估值刷新。只有期货账户的填报页也显示刷新按钮。确认采用券商权益后才写入本期余额。
@@ -13,6 +13,7 @@
 - 人民币账户可登记起算资金、多组 IF／IC／IM 滚贴水仓位，以及实际开平仓和交割。日行情分别保留收盘价与结算价，独立展示指数、贴水、结算调整、未归因和费用。
 - 支持分腿换月待办、保证金与可用资金核对，以及确认采用全账户券商权益。沿用通用划转、本期余额、导出和回收站。
 - V82 增加账户账本与公共行情缓存，V83 增加人民币期货账户类型。[需求](prd/v1.44.md) · [技术设计](tech-design/v1.44.md)
+- 已从 `980fcb08` 发布，生产数据库已备份，V82、V83 迁移完成，健康及登录检查通过。`v1.44.0` 与 `latest` 指向同一个 `linux/amd64`、`linux/arm64` 镜像索引。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/46381021994) · [发布说明与截图](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.0)。
 
 ## [v1.43.0] · 2026-11-23 · 退休资金净额
 

@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.44.0](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.0) · 期货账户与滚贴水账本**
+期货账户可登记初始资金、多组滚贴水仓位、换月与提前平仓，也可确认采用券商结算权益。填报页和仪表盘都能刷新全家资产，包含期货行情。见 [PRD](prd/v1.44.md)与[技术设计](tech-design/v1.44.md)。
+
 **[v1.43.0](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.43.0) · 退休资金净额**
 新建退休计划默认以扣除全家负债后的资金看进度，已有计划保留原口径。同一账面数据下切换口径不改变资金缺口与预计月份，无数据库迁移。见 [PRD](prd/v1.43.md)与[技术设计](tech-design/v1.43.md)。
-
-**[v1.42.1](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.42.1) · 退休目标详情与旧版对齐**
-统一退休目标详情的指标、资金说明和 AI 洞察，修复月报误拒风险提示。保留原有计算口径，无新增数据库迁移。见 [补丁 PRD](prd/v1.42.1.md)。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
