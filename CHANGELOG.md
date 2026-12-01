@@ -2,9 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.44.2] · 滚贴水历史持仓补录
+## [v1.44.2] · 2026-12-01 · 滚贴水历史持仓补录
 
 - 新建或已有账户可登记、补正历史成交。合约查询支持标的上市以来的历史交易日。旧账本的起算权益仍从原起算日对账，累计策略收益覆盖已录入的历史成交。
+- 已从 `c50fd656` 发布，生产数据库备份及公网健康与登录检查通过。从 v1.44.1 升级无需数据库迁移。`v1.44.2` 与 `latest` 指向同一个 `linux/amd64`、`linux/arm64` 镜像索引。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/46638485931) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.2)。
 
 ## [v1.44.1] · 2026-12-01 · 滚贴水开通与合约选择
 
