@@ -64,18 +64,20 @@ public class FuturesRollMarket {
     public record ContractChoices(LocalDate quoteDate, List<ContractChoice> contracts) {}
 
     public ContractChoices contracts(Product product, LocalDate date) {
-        return choices(product, date, load(checkContractDate(product, date).minusDays(7), date));
+        checkContractDate(product, date);
+        if (date.isBefore(product.firstTrade)) return new ContractChoices(null, List.of());
+        return choices(product, date, load(date.minusDays(7), date));
     }
 
-    private static LocalDate checkContractDate(Product product, LocalDate date) {
-        if (product == null || date == null || date.isAfter(today()) || date.isBefore(today().minusYears(15))) {
+    private static void checkContractDate(Product product, LocalDate date) {
+        if (product == null || date == null || date.isAfter(today())) {
             throw new IllegalArgumentException("请选择标的和有效的交易日期");
         }
-        return date;
     }
 
     public synchronized ContractChoices refreshContracts(Product product, LocalDate date) {
         checkContractDate(product, date);
+        if (date.isBefore(product.firstTrade)) return new ContractChoices(null, List.of());
         var history = load(date.minusDays(7), date);
         long now = System.nanoTime();
         if (lastContractRefreshAt == 0 || now - lastContractRefreshAt >= java.time.Duration.ofSeconds(15).toNanos()) {

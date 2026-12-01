@@ -13,7 +13,7 @@
         th:text="${value == null ? '—' : '¥' + #numbers.formatDecimal(value, 1, 'COMMA', 2, 'POINT')}"></span>
   <div th:fragment="openingInputs(choices)">
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <label><span class="field-label" data-open-date-label>交易日</span><input class="field-input w-full" name="date" type="date" th:value="${openingDraft.date}" th:min="${today.minusYears(15)}" th:max="${today}" required></label>
+      <label><span class="field-label" data-open-date-label>交易日</span><input class="field-input w-full" name="date" type="date" th:value="${openingDraft.date}" th:max="${today}" required></label>
       <div>
         <label class="field-label" for="roll-open-contract">合约</label>
         <select id="roll-open-contract" name="contract" data-lsel required aria-describedby="roll-quote-status">

@@ -101,12 +101,12 @@ module.exports = {
     const dashboardRefresh = 'button[aria-label="刷新全家资产"]';
     await ui.visible(dashboardRefresh, '手机可见净资产卡片右上角的刷新图标');
     const refreshButton = ui.page.locator(dashboardRefresh);
-    await refreshButton.scrollIntoViewIfNeeded();
+    await refreshButton.click({ trial: true });
     await ui.assert(await refreshButton.evaluate(button => {
       const box = button.getBoundingClientRect();
       const card = button.closest('.kpi-card').getBoundingClientRect();
-      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return button.contains(hit) && box.right <= card.right && box.left > card.left + card.width / 2;
+      return box.right <= card.right && box.left > card.left + card.width / 2
+        && box.top >= card.top && box.top < card.top + card.height / 2;
     }), '手机图标位于卡片右上且点得到');
     const dashboardResult = waitForRefresh();
     const redraw = ui.page.waitForResponse(response => {
@@ -242,6 +242,22 @@ module.exports = {
     await ui.visible(`${first} :text-is("已平仓")`, '另一组平仓历史仍在');
     await ui.assert(db.num(sql) === 704000, '删除误录组时通用余额保留');
 
+    const historical = '2010-05-10';
+    const fillHistoricalPosition = async () => {
+      await ui.pickLsel('product', 'IF', open);
+      await ui.fillByName('date', historical, open);
+      await ui.page.waitForFunction(form => document.querySelector(`${form} select[name=contract]`)?.value === 'IF1005', open);
+    };
+    const readBook = accountId => JSON.parse(db.one(`SELECT book_json FROM futures_roll_book WHERE family_id=1 AND account_id=${accountId}`));
+    await ui.goto(`/accounts/${account}/futures-roll`);
+    await ui.click('a:text-is("开仓一个滚贴水")', '为新账户补录历史持仓');
+    await fillHistoricalPosition();
+    await ui.fillByName('price', 3000, open);
+    await ui.click(`${open} button[value=open]`, '提交历史实际成交');
+    await ui.visible('[data-flash-ok]', '历史实际成交保存成功');
+    await ui.assert(readBook(account).groups.some(group => group.trades.some(trade =>
+      trade.date === historical && trade.contract === 'IF1005')), '历史成交按原日期和合约入账');
+
     const recorded = db.num(`SELECT a.id FROM account a JOIN period_snapshot s ON s.account_id=a.id
       JOIN period p ON p.id=s.period_id AND p.family_id=a.family_id
       WHERE a.family_id=1 AND a.id<>7 AND a.id<>${source} AND a.currency='CNY' AND a.archived_at IS NULL
@@ -260,10 +276,29 @@ module.exports = {
     const alreadyRecorded = db.num(sourceBalance);
     await ui.goto('/accounts?type=FUTURES');
     await ui.click(`[data-futures-roll-link][href="/accounts/${recorded}/futures-roll"]:visible`, '开启已有余额的账户');
-    await ui.fillByName('price', 6000, open);
-    await ui.click(`${open} button[value=open]`, '用首笔持仓开启已有余额账户');
+    await fillHistoricalPosition();
+    await ui.pickLsel('kind', 'BASELINE', open);
+    await ui.fillByName('price', 3000, open);
+    await ui.click(`${open} button[value=open]`, '以历史结算价接入已有仓');
     await ui.visible('[data-flash-ok]', '已有余额的账户开通成功');
+    await ui.assert(readBook(recorded).start === historical, '历史日期作为策略起算日');
     await ui.assert(db.num(sourceBalance) === alreadyRecorded, '开通保留已有余额');
+
+    // Simulate a book created before legacy opening equity was retired.
+    const legacyStart = '2010-05-11';
+    execFileSync('mysql', args, { input: `UPDATE futures_roll_book
+      SET book_json=JSON_SET(book_json, '$.start', '${legacyStart}', '$.openingEquity', 500000)
+      WHERE family_id=1 AND account_id=7` });
+    await ui.goto('/accounts/7/futures-roll');
+    await ui.click('a:text-is("开仓一个滚贴水")', '在旧权益账本中补录成交');
+    await fillHistoricalPosition();
+    await ui.fillByName('price', 3000, open);
+    await ui.click(`${open} button[value=open]`, '提交旧权益起算日前的成交');
+    await ui.visible('[data-flash-ok]', '旧权益账本补录成功');
+    const legacy = readBook(7);
+    await ui.assert(legacy.start === legacyStart && legacy.openingEquity === 500000 && legacy.groups.some(group =>
+      group.trades.some(trade => trade.date === historical && trade.contract === 'IF1005')), '旧权益基准和历史成交分别保留');
+    await ui.assert(db.num(sql) === 704000, '补录保留通用账户余额');
   },
   async cleanup() {
     if (baseline) {

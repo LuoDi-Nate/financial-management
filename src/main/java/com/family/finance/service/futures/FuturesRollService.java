@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -77,20 +78,22 @@ public class FuturesRollService {
         BigDecimal balance = period == null ? null : snapshots.findByPeriodAndAccount(family, period.getId(), accountId)
                 .map(PeriodSnapshot::getEndBalance).orElse(null);
         LocalDate today = FuturesRollMarket.today();
-        LocalDate first = book.start() == null ? today.minusDays(7) : book.start();
+        // Legacy equity is anchored at start; position history can go further back.
+        LocalDate start = book.start() == null ? today.minusDays(7) : book.start();
+        LocalDate first = firstTradeDate(book).filter(day -> day.isBefore(start)).orElse(start);
         var history = market.load(first, today);
         LocalDate marketDate = history.keySet().stream().max(Comparator.naturalOrder()).orElse(null);
         LocalDate lastTrade = book.groups().stream().flatMap(g -> g.trades().stream()).map(Trade::date)
                 .max(Comparator.naturalOrder()).orElse(first);
         LocalDate date = marketDate == null || marketDate.isBefore(lastTrade) ? lastTrade : marketDate;
-        var groups = book.groups().stream().map(g -> groupView(book, g, history, date, mode)).toList();
+        var groups = book.groups().stream().map(g -> groupView(book, g, history, first, date, mode)).toList();
         var positions = groups.stream().flatMap(g -> g.positions().stream()).toList();
         Profit daily = groups.stream().map(GroupView::daily).reduce(Profit.empty(), Profit::plus);
         Profit monthly = groups.stream().map(GroupView::monthly).reduce(Profit.empty(), Profit::plus);
         Profit all = groups.stream().map(GroupView::all).reduce(Profit.empty(), Profit::plus);
         var funding = transfers.findCommittedForAccount(family, accountId).stream().map(t -> funding(book, t, accountId)).toList();
         BrokerDay broker = book.brokerDays().stream().max(Comparator.comparing(BrokerDay::date)).orElse(null);
-        boolean fundDatesComplete = funding.stream().noneMatch(f -> !f.dated() && !f.opening() && !f.date().isBefore(first));
+        boolean fundDatesComplete = funding.stream().noneMatch(f -> !f.dated() && !f.opening() && !f.date().isBefore(start));
         LocalDate latestFund = funding.stream().filter(Funding::dated).map(Funding::date)
                 .max(Comparator.naturalOrder()).orElse(date);
         LocalDate fundedThrough = latestFund.isAfter(date) ? latestFund : date;
@@ -121,7 +124,8 @@ public class FuturesRollService {
                 available, leverage, brokerCurrent, fundDatesComplete, adopt, stale, risk(book, equity, available, stale));
     }
 
-    private GroupView groupView(Book book, Group group, Map<LocalDate, MarketDay> history, LocalDate date, Mode mode) {
+    private GroupView groupView(Book book, Group group, Map<LocalDate, MarketDay> history,
+                                LocalDate first, LocalDate date, Mode mode) {
         Result result = calculate(group, history, date, mode);
         var day = history.get(date);
         List<Quote> candidates = day == null ? List.of() : day.contracts().values().stream()
@@ -131,7 +135,7 @@ public class FuturesRollService {
                         && expiryReference(q.contract()).getMonthValue() % 3 != 0).thenComparing(Quote::contract)).toList();
         RollStatus status = rollStatus(group);
         return new GroupView(group, result.positions(), result.from(date), result.from(date.withDayOfMonth(1)),
-                result.from(book.start()), status, reminder(book, group, result, status), candidates);
+                result.from(first), status, reminder(book, group, result, status), candidates);
     }
 
     private static String reminder(Book book, Group group, Result result, RollStatus status) {
@@ -234,12 +238,11 @@ public class FuturesRollService {
     public void open(long family, long id, long revision, Product product, Cycle cycle, Trade trade) {
         if (product == null || cycle == null || trade.kind().exits()) throw new IllegalArgumentException("请选择标的及滚动周期");
         edit(family, id, revision, true, book -> {
-            past(trade.date());
             var choice = market.contracts(product, trade.date()).contracts().stream()
                     .filter(q -> q.code().equals(trade.contract())).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("请选择该交易日与所选标的对应的合约"));
             Trade opening = openingTrade(trade, choice);
-            validateTrade(book, product, opening);
+            validateTrade(product, opening);
             var groups = new ArrayList<>(book.groups());
             if (groups.size() >= 100) throw new IllegalArgumentException("已到仓位组数上限");
             groups.add(new Group(UUID.randomUUID().toString(), product, cycle, List.of(opening), null));
@@ -281,7 +284,7 @@ public class FuturesRollService {
     private void recordTrade(long family, long id, long revision, String groupId, Trade trade,
                              String replaceId, boolean endWhenFlat) {
         edit(family, id, revision, book -> replaceGroup(book, groupId, group -> {
-            validateTrade(book, group.product(), trade);
+            validateTrade(group.product(), trade);
             var trades = new ArrayList<>(group.trades());
             if (replaceId == null || replaceId.isBlank()) {
                 if (trade.kind() == Kind.BASELINE) throw new IllegalArgumentException("已有仓请从新组接入");
@@ -386,8 +389,7 @@ public class FuturesRollService {
         Book previous = row == null ? Book.empty() : read(row);
         Book next = change.apply(previous);
         if (next.openingEquity() == null && next.groups() != previous.groups()) {
-            LocalDate firstTrade = next.groups().stream().flatMap(group -> group.trades().stream()).map(Trade::date)
-                    .min(Comparator.naturalOrder()).orElse(next.start());
+            LocalDate firstTrade = firstTradeDate(next).orElse(next.start());
             if (!Objects.equals(firstTrade, next.start())) next = next.withStart(firstTrade);
         }
         if (row == null) {
@@ -416,10 +418,15 @@ public class FuturesRollService {
         throw new IllegalArgumentException("找不到这个滚贴水仓位");
     }
 
-    private static void validateTrade(Book book, Product product, Trade trade) {
+    private static Optional<LocalDate> firstTradeDate(Book book) {
+        return book.groups().stream().flatMap(group -> group.trades().stream()).map(Trade::date)
+                .min(Comparator.naturalOrder());
+    }
+
+    private static void validateTrade(Product product, Trade trade) {
         past(trade.date());
-        if (book.openingEquity() != null && trade.date().isBefore(book.start())) {
-            throw new IllegalArgumentException("成交日期早于历史账本起算日");
+        if (trade.date().isBefore(product.firstTrade)) {
+            throw new IllegalArgumentException("成交日期早于该标的上市日");
         }
         if (!product.accepts(trade.contract()) || trade.lots() < 1 || trade.lots() > 100_000) {
             throw new IllegalArgumentException("请填写该品种的合约代码和有效手数");
@@ -435,8 +442,7 @@ public class FuturesRollService {
     }
 
     private static void past(LocalDate date) {
-        var today = FuturesRollMarket.today();
-        if (date == null || date.isAfter(today) || date.isBefore(today.minusYears(15))) throw new IllegalArgumentException("请核对日期");
+        if (date == null || date.isAfter(FuturesRollMarket.today())) throw new IllegalArgumentException("请核对日期");
     }
 
     private static void positive(BigDecimal value, String label) {

@@ -69,7 +69,7 @@ public class FuturesRollController {
             if (draft.product == null) draft.product = Product.IC;
             if (draft.kind == null || draft.kind.exits()) draft.kind = Kind.OPEN;
             LocalDate today = FuturesRollMarket.today();
-            if (draft.date == null || draft.date.isAfter(today) || draft.date.isBefore(today.minusYears(15))) draft.date = today;
+            if (draft.date == null || draft.date.isAfter(today)) draft.date = today;
             model.addAttribute("openingDraft", draft);
             model.addAttribute("openingContracts", market.contracts(draft.product, draft.date));
         }
