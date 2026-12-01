@@ -2,10 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.44.1] · 待验收 · 滚贴水开通与合约选择
+## [v1.44.1] · 2026-12-01 · 滚贴水开通与合约选择
 
 - 账户簿的「开启滚贴水」直接登记首笔持仓。账户资金沿用通用填报与划转，历史起算权益可继续查看。
 - 合约优先按交易所行情排序。空缓存时可按月份选合约并填写券商价格，补拉行情可在开通表单内完成。
+- 已从 `63c09229` 发布，生产健康与登录检查通过。从 v1.44.0 升级无需数据库迁移。`v1.44.1` 与 `latest` 指向同一个 `linux/amd64`、`linux/arm64` 镜像索引。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/46566448399) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.1)。
 
 ## [v1.44.0] · 2026-11-30 · 期货账户滚贴水账本
 
