@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>期货账户 · 家庭账房</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../v1.44/futures-roll.css">
+  <style>
+    .roll-wrap { max-width: 960px; }
+    .overview { margin-top: 20px; }
+    .balance { padding: 20px; border: 1px solid var(--rule); border-radius: 6px; background: var(--card); }
+    .balance .kpi-value { font-variant-numeric: tabular-nums; }
+    .funds { display: flex; height: 8px; overflow: hidden; border-radius: 3px; background: var(--rule-soft); margin: 16px 0 12px; }
+    .available { background: var(--forest); }
+    .margin { background: var(--brass); }
+    .funds-labels, .position-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .funds-labels { margin-bottom: 16px; }
+    .funds-labels dd, .position-grid dd { font-variant-numeric: tabular-nums; margin-top: 3px; }
+    .funds-labels dt, .position-grid dt { color: var(--ink-soft); font-size: 13px; }
+    .quiet { color: var(--ink-soft); font-size: 13px; }
+    .balance-actions, .editor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .refresh svg { width: 16px; height: 16px; }
+    .position, .directory-row { border-block: 1px solid var(--rule); padding: 14px 0; }
+    .position-grid { margin-top: 8px; }
+    .roll-preview .quotes-heading { margin-block: 20px 8px; }
+    .demo { border-top: 1px solid var(--rule); margin-top: 20px; padding-top: 12px; }
+    .demo label { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .demo .quiet { margin-top: 3px; }
+    .editor { max-width: 470px; margin-top: 16px; padding: 16px; }
+    .editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+    .editor-grid .field-input { width: 100%; }
+    .editor .quiet { margin-top: 8px; }
+    .nav-link { min-height: 40px; }
+    .notice { color: var(--rust); font-size: 13px; margin-top: 8px !important; }
+    @media (max-width: 480px) {
+      .funds-labels, .position-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .balance { padding: 16px; }
+      .balance-actions > button { flex: 1 1 auto; }
+      .editor-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body class="roll-preview">
+  <header class="roll-top">
+    <div class="roll-wrap roll-row">
+      <span class="roll-brand font-display">家庭账房</span>
+      <button class="btn-ghost nav-link" id="show-directory" type="button">账户簿</button>
+    </div>
+  </header>
+  <main class="roll-wrap">
+    <section id="overview" class="overview" aria-labelledby="account-title">
+      <h1 id="account-title" tabindex="-1">期货示例账户</h1>
+      <p class="quiet">人民币 · 合成数据</p>
+      <section class="balance overview" aria-label="账户资金">
+        <p class="kpi-eyebrow">当前账户余额</p>
+        <p class="kpi-value" id="equity" data-priv></p>
+        <p class="quiet" id="valuation-date"></p>
+        <div class="funds" id="funds" aria-hidden="true">
+          <span class="available" id="available-bar"></span><span class="margin" id="margin-bar"></span>
+        </div>
+        <dl class="funds-labels">
+          <div><dt id="available-label">可用现金</dt><dd id="available" data-priv></dd></div>
+          <div><dt id="margin-label">占用保证金</dt><dd id="margin" data-priv></dd></div>
+          <div><dt>合约名义市值</dt><dd id="notional" data-priv></dd></div>
+        </dl>
+        <div class="balance-actions">
+          <button class="btn-ghost refresh" id="refresh" type="button" title="刷新行情">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10a8 8 0 0 0-14-4L3 9"/><path d="M3 4v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg>
+            刷新行情
+          </button>
+          <button class="btn-paper" id="transfer" type="button" aria-controls="transfer-form">转入资金</button>
+          <button class="btn-ink" id="open-position" type="button" aria-controls="open-form">开启滚贴水</button>
+        </div>
+        <p class="notice" id="notice" role="status"></p>
+      </section>
+
+      <form class="paper-card editor" id="transfer-form" hidden>
+        <h2>转入资金</h2>
+        <div class="editor-grid">
+          <label><span class="field-label">转出账户</span>
+            <select class="field-input"><option>示例现金账户</option><option>示例储蓄账户</option></select>
+          </label>
+          <label><span class="field-label">到账金额（元）</span>
+            <input class="field-input field-input-num" id="transfer-amount" type="number" value="420000" min="1" max="10000000" step="0.01" required>
+          </label>
+        </div>
+        <div class="editor-actions"><button type="button" class="btn-ghost" data-cancel>取消</button><button class="btn-ink" type="submit">确认转入</button></div>
+      </form>
+
+      <form class="paper-card editor" id="open-form" hidden>
+        <h2>登记开仓</h2>
+        <div class="editor-grid">
+          <label><span class="field-label">合约</span>
+            <select class="field-input" id="contract"><option value="IC">IC · 中证500</option><option value="IF">IF · 沪深300</option><option value="IM">IM · 中证1000</option></select>
+          </label>
+          <label><span class="field-label">手数</span><input class="field-input field-input-num" id="lots" type="number" value="1" min="1" max="20" required></label>
+          <label><span class="field-label">成交价（点）</span><input class="field-input field-input-num" id="open-price" type="number" value="5000" min="1" max="30000" step="0.2" required></label>
+          <label><span class="field-label">手续费（元）</span><input class="field-input field-input-num" id="fee" type="number" value="0" min="0" max="10000" step="0.01" required></label>
+          <label><span class="field-label">保证金率（%）</span><input class="field-input field-input-num" id="rate" type="number" value="15" min="1" max="100" step="0.1"></label>
+        </div>
+        <p class="quiet">资金来源 · 使用账户现金</p>
+        <div class="editor-actions"><button type="button" class="btn-ghost" data-cancel>取消</button><button class="btn-ink" type="submit">保存开仓</button></div>
+      </form>
+
+      <h2 class="quotes-heading">当前持仓</h2>
+      <p class="quiet" id="empty-position">暂无持仓</p>
+      <article class="position" id="position" hidden>
+        <div class="roll-row">
+          <h3 id="position-title"></h3><span class="quiet" id="position-lots"></span>
+        </div>
+        <dl class="position-grid">
+          <div><dt>计价（点）</dt><dd id="mark-price"></dd></div>
+          <div><dt>名义市值</dt><dd id="position-notional" data-priv></dd></div>
+          <div><dt>累计净盈亏</dt><dd id="profit" data-priv></dd></div>
+        </dl>
+      </article>
+      <details class="demo">
+        <summary>预览场景</summary>
+        <label><input type="checkbox" id="quote-unavailable"> 模拟没有新行情</label>
+        <p class="quiet">可清空开仓表单的保证金率，查看待核对状态。</p>
+      </details>
+    </section>
+    <section id="directory" class="overview" aria-labelledby="directory-title" hidden>
+      <h1 id="directory-title" tabindex="-1">账户簿</h1>
+      <div class="directory-row roll-row">
+        <button class="btn-ghost nav-link" id="show-account" type="button">期货示例账户</button>
+        <strong id="directory-equity" data-priv></strong>
+      </div>
+    </section>
+  </main>
+  <script>
+    const element = id => document.getElementById(id);
+    const money = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' });
+    const multipliers = { IC: 200, IF: 300, IM: 200 };
+    const sampleSettlements = { IC: 5080, IF: 5040, IM: 5120 };
+    let funding = 0;
+    let position = null;
+    let settlement = null;
+    let status = '';
+
+    function render() {
+      const price = settlement ?? position?.price;
+      const units = position ? position.lots * multipliers[position.contract] : 0;
+      const notional = position ? price * units : 0;
+      const profit = position ? (price - position.price) * units - position.fee : 0;
+      const equity = funding + profit;
+      const margin = position ? (position.rate === null ? null : notional * position.rate) : 0;
+      const available = margin === null ? null : equity - margin;
+      const availableShare = equity > 0 && available !== null ? Math.min(1, Math.max(0, available / equity)) : 0;
+
+      element('equity').textContent = money.format(equity);
+      element('directory-equity').textContent = money.format(equity);
+      element('valuation-date').textContent = settlement !== null ? '按样例结算价 ' + settlement.toLocaleString('zh-CN') + ' 点计值'
+        : position ? '按开仓成交价计值' : '空仓 · 余额为账户现金';
+      element('available-label').textContent = position ? '参考可用现金' : '可用现金';
+      element('margin-label').textContent = position ? '参考保证金' : '占用保证金';
+      element('available').textContent = available === null ? '待核对' : money.format(available);
+      element('margin').textContent = margin === null ? '待核对' : money.format(margin);
+      element('notional').textContent = money.format(notional);
+      element('funds').hidden = margin === null || equity <= 0;
+      element('available-bar').style.width = 100 * availableShare + '%';
+      element('margin-bar').style.width = 100 * (1 - availableShare) + '%';
+      element('position').hidden = !position;
+      element('empty-position').hidden = Boolean(position);
+      element('open-position').hidden = Boolean(position);
+      element('refresh').disabled = !position;
+      element('notice').textContent = status || (margin === null ? '缺少保证金率，请按券商资金页核对。' : '');
+      element('notice').hidden = !element('notice').textContent;
+      if (position) {
+        element('position-title').textContent = position.contract + ' · 股指期货';
+        element('position-lots').textContent = position.lots + ' 手';
+        element('mark-price').textContent = price.toLocaleString('zh-CN');
+        element('position-notional').textContent = money.format(notional);
+        element('profit').textContent = money.format(profit);
+      }
+    }
+
+    function showEditor(id) {
+      for (const formId of ['transfer-form', 'open-form']) element(formId).hidden = formId !== id;
+      if (id) element(id).querySelector('input').focus();
+    }
+
+    element('transfer').addEventListener('click', () => showEditor('transfer-form'));
+    element('open-position').addEventListener('click', () => {
+      if (funding <= 0) {
+        status = '先用通用划转为账户入金。';
+        render();
+        return;
+      }
+      showEditor('open-form');
+    });
+    document.querySelectorAll('[data-cancel]').forEach(button => button.addEventListener('click', () => showEditor(null)));
+    element('transfer-form').addEventListener('submit', event => {
+      event.preventDefault();
+      funding += element('transfer-amount').valueAsNumber;
+      status = '';
+      showEditor(null);
+      render();
+    });
+    element('open-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const rate = element('rate').valueAsNumber;
+      position = {
+        contract: element('contract').value,
+        lots: element('lots').valueAsNumber,
+        price: element('open-price').valueAsNumber,
+        fee: element('fee').valueAsNumber,
+        rate: Number.isNaN(rate) ? null : rate / 100
+      };
+      status = '';
+      showEditor(null);
+      render();
+    });
+    element('refresh').addEventListener('click', () => {
+      if (element('quote-unavailable').checked) {
+        status = '未取得新行情，显示上次估值。';
+      } else {
+        settlement = sampleSettlements[position.contract];
+        status = '';
+      }
+      render();
+    });
+    function navigate(showDirectory) {
+      element('overview').hidden = showDirectory;
+      element('directory').hidden = !showDirectory;
+      showEditor(null);
+      element(showDirectory ? 'directory-title' : 'account-title').focus();
+    }
+    element('show-directory').addEventListener('click', () => navigate(true));
+    element('show-account').addEventListener('click', () => navigate(false));
+    render();
+  </script>
+</body>
+</html>
