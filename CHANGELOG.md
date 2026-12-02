@@ -6,6 +6,7 @@
 
 - 持仓截图识别失败后保留已上传图片，可补传、删除错图、重试或放弃。比对页可回到上传区更换截图，确认失败时留在导入流程并提示可选操作。放弃卡住的识别任务后可以重新开始。
 - 从 v1.44.2 升级无需数据库迁移。
+- 已从 `e5462cf8` 发布，生产数据库备份及健康、登录检查通过。`v1.44.3` 和 `latest` 指向同一个 `linux/amd64`、`linux/arm64` 镜像索引。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/46843415377) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.3)。
 
 ## [v1.44.2] · 2026-12-01 · 滚贴水历史持仓补录
 
