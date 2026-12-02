@@ -26,6 +26,10 @@ public interface HoldingImportMapper {
           + " WHERE family_id = #{familyId} AND id = #{id}")
     Optional<HoldingImport> findById(@Param("familyId") long familyId, @Param("id") long id);
 
+    @Select("SELECT " + COLS + " FROM holding_import"
+          + " WHERE family_id = #{familyId} AND id = #{id} FOR UPDATE")
+    Optional<HoldingImport> findByIdForUpdate(@Param("familyId") long familyId, @Param("id") long id);
+
     /**
      * 该账户是否有未完成的导入 → 断点续看 · 取最新一条。
      *
@@ -47,19 +51,27 @@ public interface HoldingImportMapper {
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(HoldingImport imp);
 
-    @Update("UPDATE holding_import SET status = #{status} WHERE family_id = #{familyId} AND id = #{id}")
-    int updateStatus(@Param("familyId") long familyId, @Param("id") long id, @Param("status") String status);
+    @Update("UPDATE holding_import SET status = 'ABANDONED' WHERE family_id = #{familyId} AND id = #{id}"
+          + " AND status IN ('UPLOADING','SCANNING','REVIEW','SCAN_ERROR')")
+    int abandonOpen(@Param("familyId") long familyId, @Param("id") long id);
+
+    @Update("UPDATE holding_import SET status = 'UPLOADING', scan_error = NULL, source_json = NULL"
+          + " WHERE family_id = #{familyId} AND id = #{id} AND status = 'REVIEW'")
+    int reopenUpload(@Param("familyId") long familyId, @Param("id") long id);
 
     @Update("UPDATE holding_import SET img_count = #{imgCount} WHERE family_id = #{familyId} AND id = #{id}")
     int updateImgCount(@Param("familyId") long familyId, @Param("id") long id, @Param("imgCount") int imgCount);
 
-    @Update("UPDATE holding_import SET status = 'REVIEW' WHERE family_id = #{familyId} AND id = #{id}")
+    @Update("UPDATE holding_import SET status = 'REVIEW' WHERE family_id = #{familyId} AND id = #{id} AND status = 'SCANNING'")
     int markReview(@Param("familyId") long familyId, @Param("id") long id);
 
-    @Update("UPDATE holding_import SET status = 'SCANNING', scan_error = NULL, source_json = NULL WHERE family_id = #{familyId} AND id = #{id}")
+    @Update("UPDATE holding_import SET status = 'SCANNING', scan_error = NULL, source_json = NULL"
+          + " WHERE family_id = #{familyId} AND id = #{id} AND img_count > 0"
+          + " AND status IN ('UPLOADING','REVIEW','SCAN_ERROR')")
     int markScanning(@Param("familyId") long familyId, @Param("id") long id);
 
-    @Update("UPDATE holding_import SET source_json=#{sourceJson}, vision_model=#{model} WHERE family_id=#{familyId} AND id=#{id}")
+    @Update("UPDATE holding_import SET source_json=#{sourceJson}, vision_model=#{model}"
+          + " WHERE family_id=#{familyId} AND id=#{id} AND status='SCANNING'")
     int source(@Param("familyId") long familyId, @Param("id") long id, @Param("sourceJson") String sourceJson, @Param("model") String model);
 
     /**
@@ -68,7 +80,8 @@ public interface HoldingImportMapper {
      * <p>原来这里写的是 {@code status='REVIEW'} —— 识别全军覆没,页面却给出一张
      * 「每条持仓都是卖出?」的比对表和一个确认按钮。差一次勾选就会清空真实持仓。</p>
      */
-    @Update("UPDATE holding_import SET status = 'SCAN_ERROR', scan_error = #{err} WHERE family_id = #{familyId} AND id = #{id}")
+    @Update("UPDATE holding_import SET status = 'SCAN_ERROR', scan_error = #{err}"
+          + " WHERE family_id = #{familyId} AND id = #{id} AND status = 'SCANNING'")
     int markScanError(@Param("familyId") long familyId, @Param("id") long id, @Param("err") String err);
 
     /**
@@ -78,7 +91,8 @@ public interface HoldingImportMapper {
      * 没识别出来的那张图里的持仓,在比对时会被当成「本次没截到」。所以除了这条提示,
      * service 那边还会在有图失败时**整体不判卖出**。</p>
      */
-    @Update("UPDATE holding_import SET status = 'REVIEW', scan_error = #{warn} WHERE family_id = #{familyId} AND id = #{id}")
+    @Update("UPDATE holding_import SET status = 'REVIEW', scan_error = #{warn}"
+          + " WHERE family_id = #{familyId} AND id = #{id} AND status = 'SCANNING'")
     int markReviewWithWarning(@Param("familyId") long familyId, @Param("id") long id, @Param("warn") String warn);
 
     @Update("UPDATE holding_import SET status = 'CONFIRMED', confirmed_at = NOW(3) WHERE family_id = #{familyId} AND id = #{id}")

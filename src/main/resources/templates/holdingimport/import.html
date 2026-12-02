@@ -64,9 +64,16 @@
       <span class="text-[11px] text-ink-subtle break-words min-w-0" th:text="'视觉模型 · ' + ${visionSourceLabel}"></span>
       <th:block th:replace="~{fragments/_prompt-peek :: btn(${importPeekSrc})}"></th:block>
     </div>
+    <p th:if="${confirmError}" role="alert" class="mb-4 text-sm text-rust" th:text="${confirmError}"></p>
+
+    <section th:if="${imp.status == 'SCAN_ERROR'}" class="paper-card p-4 mb-4" role="alert" id="scanFailure">
+      <div class="eyebrow mb-2" style="color:var(--rust)">识别失败</div>
+      <p class="text-sm text-rust mb-2" th:text="${imp.scanError}">原因</p>
+      <a th:href="@{/admin/ai-access#llm}" class="text-xs text-ink-subtle underline">AI 接入设置</a>
+    </section>
 
     <!-- ===== 上传 + 识别(一步流)===== -->
-    <section th:if="${imp.status == 'UPLOADING' or imp.status == 'SCANNING'}" class="paper-card p-5"
+    <section th:if="${imp.status != 'REVIEW'}" class="paper-card p-5"
              th:attr="data-import=${imp.id},data-model=${visionModel},data-platform=${visionPlatformCode},data-status=${imp.status}" id="importSection">
       <ol class="flex items-center gap-2 font-mono text-[11px] text-ink-subtle mb-4">
         <li class="text-ink"><b>1</b> 选图</li><li class="text-rule">→</li>
@@ -104,55 +111,18 @@
         </div>
       </div>
       <div id="scanHint" class="hidden font-mono text-[12px] text-brass-deep mt-3">AI 扫描中… <span id="eta"></span> · 识别在后台跑,退出再进会回到这里,不用重来</div>
-      <div id="scanErr" class="hidden font-mono text-[12px] text-rust mt-3"></div>
+      <div id="scanErr" role="alert" class="hidden font-mono text-[12px] text-rust mt-3"></div>
       <div class="mt-5 flex items-center justify-between flex-wrap gap-3">
         <div class="font-mono text-[12px] text-ink-soft">本次 <b id="imgN">0</b> 张 · 费用 <b id="costV" class="text-brass-deep">以服务账单为准</b> <span id="costKnownHint" class="text-ink-subtle">· 免费额度内≈0</span></div>
-        <button id="scanBtn" class="btn-ink" disabled>开始识别</button>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" form="abandonImport" class="btn-paper">放弃本次</button>
+          <button type="button" id="scanBtn" class="btn-ink" disabled
+                  th:text="${imp.scanError != null ? '重新识别' : '开始识别'}">开始识别</button>
+        </div>
       </div>
     </section>
 
     <!-- ===== 比对确认(左旧右新 · 金额对齐)===== -->
-    <!--/*
-         v1.19.4 · 一张都没识别出来
-         刻意做成独立的一段、不是 form、没有确认按钮:以前这种情况会落到下面那张比对表里,
-         而表里库存的每一条持仓都被标成已卖出,用户看不出那是假的。现在物理上不可能误确认。
-
-         这里用的是 Thymeleaf 解析期注释(不会输出到页面),不是普通 HTML 注释 ——
-         后者会被原样送到浏览器,等于把内部复盘写给所有访客看。
-         写这类注释时不要在正文里插入闭合标记本身,那会提前终止注释块、
-         把后面的文字当成页面正文渲染出来(本条就这么翻过一次,是截图看出来的)。
-    */-->
-    <section th:if="${imp.status == 'SCAN_ERROR'}" class="paper-card p-4 lg:p-5">
-      <div class="eyebrow mb-3" style="color:var(--rust)">这次一张都没识别出来</div>
-
-      <div class="mb-4 p-3 rounded border border-rust bg-card-soft">
-        <div class="font-mono text-[12px] text-rust mb-1.5" th:text="${imp.scanError}">原因</div>
-        <div class="font-mono text-[11px] text-ink-subtle leading-relaxed">
-          所以这次<b>没有生成比对表</b> —— 识别不出来不代表你的持仓有变化。
-          你现有的持仓<b>一条都没动</b>,可以放心处理完上面的问题再回来重新识别。
-        </div>
-      </div>
-
-      <div th:if="${imageRels != null and !imageRels.isEmpty()}" class="mb-4">
-        <div class="font-mono text-[10px] tracking-[0.16em] uppercase text-ink-subtle mb-2">
-          已上传 <b th:text="${#lists.size(imageRels)}">0</b> 张 · 点看大图 · ✕ 删错图
-        </div>
-        <div class="flex flex-wrap gap-3 js-gallery" th:attr="data-import=${imp.id}">
-          <div th:each="rel : ${imageRels}" class="gshot" th:attr="data-src=@{'/uploads/' + ${rel}},data-rel=${rel}">
-            <img th:src="@{'/uploads/' + ${rel}}" alt="已上传截图"/>
-            <button type="button" class="grm" title="删除这张">✕</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-3 flex-wrap">
-        <button type="button" id="rescanBtn" th:attr="data-import=${imp.id}" class="btn-ink text-[12px]">重新识别</button>
-        <a th:href="${from != null and !#strings.isEmpty(from)} ? ${from} : @{/entry}"
-           class="font-mono text-[11px] text-ink-subtle underline">先回填报页</a>
-        <a th:href="@{/admin/ai-access#llm}" class="font-mono text-[11px] text-ink-subtle underline">去 AI 接入页</a>
-      </div>
-    </section>
-
     <form th:if="${imp.status == 'REVIEW'}" th:action="@{'/entry/import/' + ${imp.id} + '/confirm'}" method="post" class="paper-card p-4 lg:p-5" id="reviewForm">
       <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
       <input type="hidden" name="from" th:value="${from}"/>
@@ -238,10 +208,16 @@
         <div class="font-mono text-[12px] text-ink-soft">Σ 勾选持仓 = <b id="sumV" class="text-forest" data-priv>—</b></div>
         <div class="font-mono text-[11px] text-ink-subtle">差额只提示,不自动改账户总额</div>
       </div>
-      <div class="flex items-center justify-end gap-3 mt-4">
-        <button type="submit" th:formaction="@{'/entry/import/' + ${imp.id} + '/abandon'}" class="btn-paper" formnovalidate>放弃本次</button>
+      <div class="flex flex-wrap items-center justify-end gap-2 mt-4">
+        <button type="submit" form="abandonImport" class="btn-paper">放弃本次</button>
+        <button type="submit" form="abandonImport" th:formaction="@{'/entry/import/' + ${imp.id} + '/reopen-upload'}"
+                class="btn-paper">更换截图</button>
         <button type="submit" class="btn-ink">确认导入</button>
       </div>
+    </form>
+    <form id="abandonImport" th:action="@{'/entry/import/' + ${imp.id} + '/abandon'}" method="post">
+      <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+      <input type="hidden" name="from" th:value="${from}"/>
     </form>
   </div>
 </main>
@@ -260,7 +236,14 @@
 <script th:inline="javascript">
 (function(){
   var CSRF=(document.querySelector('meta[name="_csrf"]')||{}).content||'';
-  function post(url,body,form){var o={method:'POST',headers:{'X-XSRF-TOKEN':CSRF}};if(form){o.body=body;}else if(body){o.headers['Content-Type']='application/x-www-form-urlencoded';o.body=body;}return fetch(url,o);}
+  function post(url,body,form){
+    var o={method:'POST',headers:{'X-XSRF-TOKEN':CSRF}};
+    if(form){o.body=body;}else if(body){o.headers['Content-Type']='application/x-www-form-urlencoded';o.body=body;}
+    return fetch(url,o).then(function(response){
+      if(!response.ok) throw new Error('请求失败');
+      return response;
+    });
+  }
   var RATE={'qwen-vl-max':0.01,'qwen-vl-plus':0.005};
 
   // v1.14 / FR-371 · 全局兜底:把图拖到页面任何位置松手,浏览器默认会导航到那个文件,
@@ -275,14 +258,25 @@
   var sec=document.getElementById('importSection');
   if(sec){
     var iid=sec.getAttribute('data-import'), model=sec.getAttribute('data-model')||'qwen-vl-max';
-    var status=sec.getAttribute('data-status');
+    var scanning=sec.getAttribute('data-status')==='SCANNING';
     var fi=document.getElementById('fileInput'), thumbs=document.getElementById('thumbs');
     var scanBtn=document.getElementById('scanBtn'), imgN=document.getElementById('imgN'), costV=document.getElementById('costV');
+    var scanLabel=scanBtn.textContent, scanErr=document.getElementById('scanErr');
+    var dz=document.getElementById('dropZone'), depth=0;
     /* v1.19.5 · 从**服务端已经渲染出来的图**起算,不是从 0。
        原来写死 0 的后果:传完图刷新一下(或退出再进),图明明还在、
        「开始识别」却是灰的 —— 用户只能再传一张才能点。 */
     var uploaded=thumbs.querySelectorAll('.gshot[data-rel]').length, uploading=0;
-    function upd(){var known=sec.getAttribute('data-platform')!=='custom'&&Object.prototype.hasOwnProperty.call(RATE,model);imgN.textContent=uploaded;costV.textContent=known?'≈ ¥'+(uploaded*RATE[model]).toFixed(2):'以服务账单为准';document.getElementById('costKnownHint').hidden=!known;scanBtn.disabled=uploaded===0||uploading>0;}
+    function upd(){
+      var known=sec.getAttribute('data-platform')!=='custom'&&Object.prototype.hasOwnProperty.call(RATE,model);
+      imgN.textContent=uploaded;
+      costV.textContent=known?'≈ ¥'+(uploaded*RATE[model]).toFixed(2):'以服务账单为准';
+      document.getElementById('costKnownHint').hidden=!known;
+      scanBtn.disabled=scanning||uploaded===0||uploading>0;
+      fi.disabled=scanning;
+      dz.classList.toggle('hidden',scanning);
+      thumbs.querySelectorAll('.grm').forEach(function(btn){btn.disabled=scanning;});
+    }
     /* 给画廊的删除回调用:删一张,本次计数和按钮状态跟着退回去 */
     window.setUploaded=function(n){uploaded=n;upd();};
     function compress(file){return new Promise(function(res){var img=new Image();img.onload=function(){var mx=2000,r=Math.min(mx/img.width,mx/img.height,1);var c=document.createElement('canvas');c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);c.toBlob(function(b){res(b);},'image/jpeg',0.82);};img.onerror=function(){res(null);};img.src=URL.createObjectURL(file);});}
@@ -315,23 +309,35 @@
     function uploadOne(f){
       uploading++; upd();
       compress(f).then(function(blob){
-        if(!blob){uploading--;upd();return;}
+        if(!blob){
+          scanErr.textContent='无法读取这张截图，请重新选图。';
+          scanErr.classList.remove('hidden');
+          return;
+        }
         var d=addThumb(blob); d.classList.add('scan');
         var fd=new FormData(); fd.append('files',blob,'shot.jpg');
-        post('/entry/import/'+iid+'/upload',fd,true).then(function(r){return r.json();}).then(function(j){
+        return post('/entry/import/'+iid+'/upload',fd,true).then(function(r){return r.json();}).then(function(j){
+          var rel=j && j.rels && j.rels[0];
+          if(!rel) throw new Error('没有保存截图');
           d.classList.remove('scan');
-          bindUploaded(d, j && j.rels && j.rels[0]);   // 拿到 rel 才算真正落到服务器上
-          uploaded++; uploading--; upd();
-        }).catch(function(){d.classList.remove('scan');d.style.opacity=.4;uploading--;upd();});
-      });
+          bindUploaded(d,rel);
+          uploaded++;
+        }).catch(function(){
+          d.remove();
+          scanErr.textContent='有截图上传失败，请重新选图。';
+          scanErr.classList.remove('hidden');
+        });
+      }).finally(function(){uploading--;upd();});
     }
     var rej=document.getElementById('dropRej');
     function isImg(f){return !!(f&&f.type&&f.type.indexOf('image/')===0);}
     // v1.14 / FR-373 · 非图片必须在 compress() 之前挡掉:拖进来的文件夹 type 是 '',
     // 交给 compress() 会走 img.onerror → res(null) → 静默减计数,用户看到的是「什么都没发生」。
     function handleFiles(list){
+      if(scanning)return;
       var all=Array.prototype.slice.call(list||[]);
       if(!all.length)return;
+      scanErr.classList.add('hidden');
       var bad=all.filter(function(f){return !isImg(f);});
       if(rej){
         if(bad.length){
@@ -344,7 +350,6 @@
     // 入口 1 · 点击选择(fi.value='' 是输入框自己的语义:让同一个文件能被再次选中,不进 handleFiles)
     fi.addEventListener('change',function(){ handleFiles(fi.files); fi.value=''; });
     // 入口 2 · 拖拽(FR-370 / FR-372)
-    var dz=document.getElementById('dropZone'), depth=0;
     function dzOff(){depth=0;dz.classList.remove('dz-on');}
     function hasFiles(e){var t=e.dataTransfer&&e.dataTransfer.types;return !!t&&Array.prototype.indexOf.call(t,'Files')>=0;}
     dzReset=dzOff;
@@ -361,7 +366,7 @@
       Array.prototype.forEach.call(cd.items||[],function(it){
         if(it.kind==='file'&&it.type&&it.type.indexOf('image/')===0){var f=it.getAsFile();if(f)imgs.push(f);}
       });
-      if(!imgs.length)return;              // 剪贴板里只有文字 → 正常粘贴,不拦
+      if(!imgs.length||scanning)return;
       e.preventDefault(); handleFiles(imgs);
     });
     // 提示文案按「这台设备能不能拖文件」注入,不按视口宽度(移动端 DOM 里连这句都不存在)
@@ -373,27 +378,36 @@
       document.getElementById('scanHint').classList.remove('hidden');
       document.getElementById('stepScan').classList.add('text-ink');
       [].forEach.call(thumbs.children,function(t){t.classList.add('scan');});
-      var t0=Date.now(), est=Math.max(8,uploaded*10);
+      var est=Math.max(8,uploaded*10);
       document.getElementById('eta').textContent='预计约 '+est+' 秒';
       (function poll(){
         fetch('/entry/import/'+iid+'/status').then(function(r){return r.json();}).then(function(j){
           /* v1.19.4 · SCAN_ERROR 也是终态,必须停止轮询并刷新去看失败原因。
              漏了它的话页面会一直转圈「识别中」,而后台早就结束了。 */
-          if(j.status==='REVIEW'||j.status==='SCAN_ERROR'){location.reload();return;}
-          if(j.scanError){document.getElementById('scanErr').classList.remove('hidden');document.getElementById('scanErr').textContent='识别有问题:'+j.scanError;}
+          if(['REVIEW','SCAN_ERROR','ABANDONED','CONFIRMED'].includes(j.status)){location.reload();return;}
           setTimeout(poll,2500);
         }).catch(function(){setTimeout(poll,3000);});
       })();
     }
     scanBtn.addEventListener('click',function(){
-      scanBtn.disabled=true; scanBtn.textContent='识别中…';
+      if(scanning)return;
+      scanning=true; upd(); scanBtn.textContent='识别中…';
+      scanErr.classList.add('hidden');
       post('/entry/import/'+iid+'/scan').then(function(r){return r.json();}).then(function(j){
-        if(j.error){alert(j.error);scanBtn.disabled=false;scanBtn.textContent='开始识别';return;}
+        if(j.error){
+          scanErr.textContent=j.error;
+          scanning=false; scanBtn.textContent=scanLabel; upd();
+          scanErr.classList.remove('hidden');
+          return;
+        }
         startPoll();
+      }).catch(function(){
+        scanning=false; scanBtn.textContent=scanLabel; upd();
+        scanErr.textContent='识别请求未完成，请刷新查看状态或重试。';
+        scanErr.classList.remove('hidden');
       });
     });
-    // 断点续看:进来就是 SCANNING → 直接进扫描态轮询(无原图缩略,占位)
-    if(status==='SCANNING'){scanBtn.style.display='none';var ph=document.createElement('div');ph.className='gshot scan';thumbs.appendChild(ph);startPoll();}  /* v1.19.5 · 与同排缩略图同尺寸(原来是 .thumb,78×136 混在 84×148 里一眼看得出参差) */
+    if(scanning){scanBtn.textContent='识别中…';startPoll();}
     upd();
   }
 

@@ -9,6 +9,7 @@ import com.family.finance.service.holdingimport.HoldingImportService;
 import com.family.finance.service.holdingimport.VisionLlmClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -18,6 +19,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -106,8 +109,7 @@ public class HoldingImportController {
     public Map<String, Object> upload(@AuthenticationPrincipal MemberPrincipal me,
                                       @PathVariable long importId,
                                       @RequestParam("files") MultipartFile[] files) {
-        HoldingImport imp = requireImport(me.getFamilyId(), importId);
-        int saved = 0;
+        requireImport(me.getFamilyId(), importId);
         // v1.19.5 · 把存下来的相对路径**还给前端**。此前这里丢弃了 saveImage 的返回值,
         // 于是刚上传的缩略图拿不到服务器路径 —— 既没法生成删除请求(要 rel),
         // 也没法指向真正的大图。结果是那批图只能干看着:点不开、删不掉,
@@ -116,14 +118,14 @@ public class HoldingImportController {
         for (MultipartFile f : files) {
             if (f.isEmpty()) continue;
             try {
-                rels.add(importService.saveImage(imp, f.getBytes(), f.getContentType()));
-                saved++;
+                rels.add(importService.saveImage(me.getFamilyId(), importId, f.getBytes()));
             } catch (Exception e) {
                 log.warn("import {} 存图失败: {}", importId, e.toString());
             }
         }
-        return Map.of("importId", importId, "imgCount", imp.getImgCount() == null ? 0 : imp.getImgCount(),
-                "saved", saved, "rels", rels);
+        Integer count = requireImport(me.getFamilyId(), importId).getImgCount();
+        return Map.of("importId", importId, "imgCount", count == null ? 0 : count,
+                "saved", rels.size(), "rels", rels);
     }
 
     @PostMapping("/entry/import/{importId}/scan")
@@ -131,7 +133,16 @@ public class HoldingImportController {
     public Map<String, Object> scan(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long importId) {
         HoldingImport imp = requireImport(me.getFamilyId(), importId);
         if (imp.getImgCount() == null || imp.getImgCount() == 0) return Map.of("error", "请先上传截图");
-        importService.scanAsync(me.getFamilyId(), importId);   // 跨 bean → 真异步
+        long familyId = me.getFamilyId();
+        if (!importService.beginScan(familyId, importId)) {
+            return Map.of("error", "本次导入的状态已变更，请刷新页面。");
+        }
+        try {
+            importService.scanAsync(familyId, importId);
+        } catch (TaskRejectedException e) {
+            importService.scanDispatchFailed(familyId, importId);
+            return Map.of("error", "暂时无法开始识别，请稍后重试。");
+        }
         return Map.of("status", HoldingImport.SCANNING);
     }
 
@@ -182,10 +193,30 @@ public class HoldingImportController {
 
     @PostMapping("/entry/import/{importId}/confirm")
     public String confirm(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long importId,
-                          @RequestParam(required = false) String from) {
-        requireImport(me.getFamilyId(), importId);
-        importService.confirm(me.getFamilyId(), importId, me.getMemberId());
+                          @RequestParam(required = false) String from, RedirectAttributes redirect) {
+        HoldingImport imp = requireImport(me.getFamilyId(), importId);
+        try {
+            importService.confirm(me.getFamilyId(), importId, me.getMemberId());
+        } catch (RuntimeException e) {
+            log.warn("import {} 确认失败: {}", importId, e.getClass().getSimpleName());
+            redirect.addFlashAttribute("confirmError", "本次导入未完成。可重试确认，也可以更换截图或放弃本次导入。");
+            return resumePage(imp, from);
+        }
         return "redirect:" + safeLocalPath(from, "/entry");   // v1.4.2 · 回进入页(默认填报页)
+    }
+
+    @PostMapping("/entry/import/{importId}/reopen-upload")
+    public String reopenUpload(@AuthenticationPrincipal MemberPrincipal me, @PathVariable long importId,
+                               @RequestParam(required = false) String from) {
+        HoldingImport imp = requireImport(me.getFamilyId(), importId);
+        importService.reopenUpload(me.getFamilyId(), importId);
+        return resumePage(imp, from);
+    }
+
+    private String resumePage(HoldingImport imp, String from) {
+        return "redirect:" + UriComponentsBuilder.fromPath("/entry/import/{accountId}")
+                .queryParam("from", "{from}").encode()
+                .buildAndExpand(imp.getAccountId(), safeLocalPath(from, "/entry")).toUriString();
     }
 
     @PostMapping("/entry/import/{importId}/abandon")

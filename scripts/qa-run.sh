@@ -8639,7 +8639,10 @@ QA1194_DOM="$RD/src/main/java/com/family/finance/domain/holdingimport/HoldingImp
 #   页面上没有确认按钮 = 物理上不可能误确认。同时 confirm() 服务端也要挡。
 { grep -q "imp.status == 'SCAN_ERROR'" "$QA1194_TPL" \
   && ! sed -n "/imp.status == 'SCAN_ERROR'/,/<\/section>/p" "$QA1194_TPL" | grep -qE '<form|type=.submit' \
-  && codeonly "$QA1194_SVC" | grep -q 'REVIEW.equals(imp.getStatus())'; } \
+  && codeonly "$QA1194_SVC" | grep -q 'REVIEW.equals(imp.getStatus())' \
+  && grep -qF 'form="abandonImport"' "$QA1194_TPL" \
+  && grep -qF 'id="fileInput"' "$QA1194_TPL" \
+  && test -f "$RD/scripts/e2e/flows/65-holding-import-recovery.cjs"; } \
   && log_ok "v1194-SCANERR-NO-CONFIRM(失败态没有确认表单 · 服务端 confirm 也只认 REVIEW)" \
   || log_bad "v1194-SCANERR-NO-CONFIRM 失败态还能提交确认" "误确认必须在物理上不可能,不能只靠用户看提示"
 

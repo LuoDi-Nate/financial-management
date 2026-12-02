@@ -64,7 +64,7 @@ public class HoldingImportService {
 
     // ---------- 状态机 ----------
 
-    /** 进某账户导入页:有未完成(SCANNING/REVIEW)的则续看,否则新建 UPLOADING。 */
+    /** 有未完成的导入则续看，否则新建 UPLOADING。 */
     @Transactional
     public HoldingImport startOrResume(long familyId, long accountId) {
         Optional<HoldingImport> open = importMapper.findOpenByAccount(familyId, accountId);
@@ -88,7 +88,13 @@ public class HoldingImportService {
     // ---------- 上传(压缩图已由前端做,服务端存 + 校验) ----------
 
     /** 存一张压缩图到 uploadRoot/family-{fid}/holdingshots/{importId}-{n}.{ext};返回相对路径。 */
-    public String saveImage(HoldingImport imp, byte[] bytes, String contentType) throws IOException {
+    @Transactional
+    public String saveImage(long familyId, long importId, byte[] bytes) throws IOException {
+        HoldingImport imp = importMapper.findByIdForUpdate(familyId, importId)
+                .orElseThrow(() -> new IllegalArgumentException("导入不存在"));
+        if (!HoldingImport.UPLOADING.equals(imp.getStatus()) && !HoldingImport.SCAN_ERROR.equals(imp.getStatus())) {
+            throw new IllegalStateException("当前状态不可上传截图");
+        }
         if (bytes == null || bytes.length == 0) throw new IllegalArgumentException("空文件");
         if (bytes.length > 8 * 1024 * 1024) throw new IllegalArgumentException("单图超过 8MB");
         String actualMime = imageMime(bytes);
@@ -104,7 +110,6 @@ public class HoldingImportService {
         Files.write(target, bytes);
         int count = listImages(imp).size();   // imgCount = 实际文件数(含刚写的),与删除后计数自洽
         importMapper.updateImgCount(imp.getFamilyId(), imp.getId(), count);
-        imp.setImgCount(count);
         return rel;
     }
 
@@ -139,8 +144,12 @@ public class HoldingImportService {
     /** v1.4.2 · 删一张已上传截图(校验属于本导入)· 递减 imgCount 为实际剩余数。 */
     @Transactional
     public void deleteImage(long familyId, long importId, String rel) {
-        HoldingImport imp = importMapper.findById(familyId, importId).orElseThrow(() -> new IllegalArgumentException("导入不存在"));
-        if (imp.getFamilyId() != familyId) throw new IllegalArgumentException("无权访问");
+        HoldingImport imp = importMapper.findByIdForUpdate(familyId, importId)
+                .orElseThrow(() -> new IllegalArgumentException("导入不存在"));
+        if (HoldingImport.SCANNING.equals(imp.getStatus()) || HoldingImport.CONFIRMED.equals(imp.getStatus())
+                || HoldingImport.ABANDONED.equals(imp.getStatus())) {
+            throw new IllegalStateException("当前状态不可删除截图");
+        }
         if (rel == null || rel.isBlank()) throw new IllegalArgumentException("缺少图片");
         Path root = Paths.get(props.uploadRoot()).toAbsolutePath().normalize();
         Path target = root.resolve(rel).normalize();
@@ -156,14 +165,25 @@ public class HoldingImportService {
 
     // ---------- 异步识别 + 三态匹配 ----------
 
+    public boolean beginScan(long familyId, long importId) {
+        return importMapper.markScanning(familyId, importId) == 1;
+    }
+
+    public void scanDispatchFailed(long familyId, long importId) {
+        importMapper.markScanError(familyId, importId, "未能开始识别，请重试。");
+    }
+
     /** 后台识别(controller 跨 bean 调 = 代理生效 = 真异步)。失败 markScanError,不抛给前端。 */
     @Async
     public void scanAsync(long familyId, long importId) {
         HoldingImport imp = importMapper.findById(familyId, importId).orElse(null);
-        if (imp == null) return;
-        importMapper.markScanning(familyId, importId);
+        if (imp == null || !HoldingImport.SCANNING.equals(imp.getStatus())) return;
         try {
             List<Path> images = listImages(imp);
+            if (images.isEmpty()) {
+                importMapper.markScanError(familyId, importId, "没有找到已上传的截图，请重新上传。");
+                return;
+            }
             var batch = vision.prepareBatch(familyId);
             var frozenVision = batch == null ? null : batch.vision();
             // 1. 逐图视觉转写 + 记来源图
@@ -174,6 +194,7 @@ public class HoldingImportService {
             int failedImages = 0;
             Exception lastError = null;
             for (Path p : images) {
+                if (!isScanning(familyId, importId)) return;
                 try {
                     byte[] b = Files.readAllBytes(p);
                     String mime = mimeOf(p.getFileName().toString());
@@ -214,6 +235,7 @@ public class HoldingImportService {
             // 3. 白名单打标(复用 LensAiTag · 文本)
             List<String> names = rows.stream().map(x -> x.row().name()).collect(Collectors.toList());
             Map<String, LensAiTagService.Tags> tags;
+            if (!isScanning(familyId, importId)) return;
             try { tags = tagService.available(imp.getFamilyId()) ? (batch == null ? tagService.suggest(imp.getFamilyId(),names)
                 : tagService.suggestPrepared(imp.getFamilyId(),names,batch.text())) : Map.of(); }
             catch (Exception e) { tags = Map.of(); }
@@ -279,12 +301,18 @@ public class HoldingImportService {
         }
     }
 
+    private boolean isScanning(long familyId, long importId) {
+        return importMapper.findById(familyId, importId)
+                .map(imp -> HoldingImport.SCANNING.equals(imp.getStatus())).orElse(false);
+    }
+
     // ---------- 确认落库 ----------
 
     /** 用户确认:按 item 增/改/归档 → 估值交接(IMPORT 事件挂 refImportId)→ CONFIRMED。 */
     @Transactional
     public void confirm(long familyId, long importId, Long memberId) {
-        HoldingImport imp = importMapper.findById(familyId, importId).orElseThrow(() -> new IllegalArgumentException("导入不存在"));
+        HoldingImport imp = importMapper.findByIdForUpdate(familyId, importId)
+                .orElseThrow(() -> new IllegalArgumentException("导入不存在"));
         if (!HoldingImport.REVIEW.equals(imp.getStatus())) throw new IllegalStateException("当前状态不可确认");
         for (HoldingImportItem it : itemMapper.findByImport(familyId, importId)) {
             if (it.getSelected() != null && !it.getSelected()) continue;
@@ -334,7 +362,12 @@ public class HoldingImportService {
     }
 
     @Transactional
-    public void abandon(long familyId, long importId) { importMapper.updateStatus(familyId, importId, HoldingImport.ABANDONED); }
+    public void abandon(long familyId, long importId) { importMapper.abandonOpen(familyId, importId); }
+
+    @Transactional
+    public void reopenUpload(long familyId, long importId) {
+        if (importMapper.reopenUpload(familyId, importId) == 1) itemMapper.deleteByImport(familyId, importId);
+    }
 
     /** 用户在比对表编辑一项 · 只覆盖传入的非空字段(selected 显式传即覆盖) */
     @Transactional
