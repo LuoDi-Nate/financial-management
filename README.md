@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.44.3](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.3) · 持仓截图导入失败恢复**
+识别失败后可保留原图补传、重试或放弃。确认失败时保留比对草稿，可返回上传区更换截图。
+
 **[v1.44.2](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.2) · 滚贴水历史持仓补录**
 新建或已有期货账户都能补录早于账本起算日的成交，合约可按历史交易日查询。累计策略收益覆盖已录入的历史成交，已有账本仍从原起算日核对权益。
-
-**[v1.44.1](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.1) · 滚贴水开通与合约选择**
-开启滚贴水时直接登记首笔持仓，账户资金沿用通用填报与划转。行情缺失时可按月份选择合约并填入券商价格，也可在表单内重新拉取行情。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 

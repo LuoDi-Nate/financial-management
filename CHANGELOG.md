@@ -2,9 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [Unreleased]
+## [v1.44.3] · 2026-12-02 · 持仓截图导入失败恢复
 
 - 持仓截图识别失败后保留已上传图片，可补传、删除错图、重试或放弃。比对页可回到上传区更换截图，确认失败时留在导入流程并提示可选操作。放弃卡住的识别任务后可以重新开始。
+- 从 v1.44.2 升级无需数据库迁移。
 
 ## [v1.44.2] · 2026-12-01 · 滚贴水历史持仓补录
 
