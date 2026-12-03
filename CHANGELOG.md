@@ -2,11 +2,12 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.0] · 期货账户统一余额
+## [v1.45.0] · 2026-12-03 · 期货账户统一余额
 
 - 期货账户通过通用划转管理资金。滚贴水、账户、填报和仪表盘共用账户余额。行情更新按未入账的净盈亏调整余额，保证金和合约名义市值分别展示。
 - 新开仓使用实际成交。存量策略沿用本期已记余额，核对全账户结算与持仓覆盖后可接续估值。
 - V84 增加期货估值进度表，回滚时暂停期货自动估值。
+- 已从 `d410e0ec` 发布，生产数据库备份、V84 迁移及健康和登录检查通过。Docker 的 `v1.45.0` 与 `latest` 均支持 `linux/amd64` 和 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/47067743969) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.0)。
 
 ## [v1.44.3] · 2026-12-02 · 持仓截图导入失败恢复
 
