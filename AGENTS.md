@@ -415,4 +415,4 @@ bash .claude/skills/release-prod/release.sh verify
 5. **阶段 3** `verify`:loopback + 域名 `/health`+`/login` 200。
 6. **阶段 4** 成功 `notify ok` / 失败 `rollback vX.Y.Z`(带版本:线上不是这一版就拒绝)+ `notify rollback`。
 
-版本号约定:精化/bugfix 走 patch(vX.Y.Z);prod 落后时可跳版本发(tag 含全部增量)。
+版本号按用户可见范围决定。已上线能力的缺陷、口径纠偏和流程修正沿用当前 vX.Y，滚动发布补丁 vX.Y.(Z+1)。涉及多页面、数据兼容或余额计算时仍按第 5 节评审和验收。新增独立能力才考虑递增 Y。prod 落后时可跳版本发，tag 包含全部增量。
