@@ -59,7 +59,8 @@ class EntryStockIncomeTest {
                 // v1.21 · 支出录入要校验消费分类归属(isUsable)
                 mock(com.family.finance.service.expense.ExpenseCategoryService.class),
                 // v1.30 · 补录本金算进未解释差额的已知流入
-                mock(com.family.finance.repository.PrincipalAdjustmentMapper.class));
+                mock(com.family.finance.repository.PrincipalAdjustmentMapper.class),
+                mock(com.family.finance.repository.FuturesRollMapper.class));
 
         Period p = Period.builder().id(100L).familyId(1L).status(PeriodStatus.OPEN)
                 .periodStart(LocalDate.of(2026, 7, 1)).periodEnd(LocalDate.of(2026, 7, 31)).build();

@@ -11,6 +11,7 @@ if [[ "${1:-}" == "--static-v141" ]]; then exec bash "$RD/scripts/qa-v141-static
 if [[ "${1:-}" == "--static-v142" ]]; then exec bash "$RD/scripts/qa-v142-static.sh"; fi
 if [[ "${1:-}" == "--static-v143" ]]; then exec bash "$RD/scripts/qa-v143-static.sh"; fi
 if [[ "${1:-}" == "--static-v144" ]]; then exec bash "$RD/scripts/qa-v144-static.sh"; fi
+if [[ "${1:-}" == "--static-v145" ]]; then exec bash "$RD/scripts/qa-v145-static.sh"; fi
                                           # 早期的护栏也要用它(诊断/洞察那几条改成静态判据之后)
 BASE="${BASE:-http://localhost:20000}"
 source "$RD/scripts/ai-test-guard.sh"

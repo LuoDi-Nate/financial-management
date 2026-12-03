@@ -31,6 +31,19 @@ public interface PeriodMapper {
             """)
     Optional<Period> findById(@Param("familyId") long familyId, @Param("id") long id);
 
+    @Select("""
+            SELECT id, family_id, period_type, period_start, period_end, status, closed_at, created_at
+            FROM period WHERE family_id=#{familyId} AND id=#{id} FOR UPDATE
+            """)
+    Optional<Period> lockById(@Param("familyId") long familyId, @Param("id") long id);
+
+    @Select("""
+            SELECT id, family_id, period_type, period_start, period_end, status, closed_at, created_at
+            FROM period WHERE family_id=#{familyId} AND status='OPEN'
+            ORDER BY period_start DESC LIMIT 1 FOR UPDATE
+            """)
+    Optional<Period> lockBalancePeriod(@Param("familyId") long familyId);
+
     /**
      * @deprecated v1.23 起**不要再新增调用**。双活跃窗口(上期与新期同时 OPEN)下,
      *     这个方法**静默返回最新那期,不报错、不告警** —— 于是漏审计的调用点

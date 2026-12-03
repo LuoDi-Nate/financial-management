@@ -30,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -103,6 +104,7 @@ public class EntryService {
     private final com.family.finance.service.expense.ExpenseCategoryService expenseCategoryService;  // v1.21
     /** v1.30 · 补录本金在本账户视角下是「已知流入」—— 不然补录完,现金账户这一期会冒出一条未解释差额 */
     private final com.family.finance.repository.PrincipalAdjustmentMapper principalAdjustmentMapper;
+    private final com.family.finance.repository.FuturesRollMapper futuresRollMapper;
 
     public Optional<Period> findSelectedPeriod(long familyId, String periodParam) {
         if (periodParam == null || periodParam.isBlank()) {
@@ -184,7 +186,7 @@ public class EntryService {
         return toRow(account, members, allById, current, todo, period);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EntryRow submitBalance(long familyId,
                                   long memberId,
                                   long periodId,
@@ -195,8 +197,14 @@ public class EntryService {
                                   String note) {
         Period period = requireOpenPeriod(familyId, periodId);
         Account account = requireAccount(familyId, accountId);
+        lockFuturesAccounts(period, account);
         BigDecimal normalizedBalance = normalizeBalance(account, newBalance);
-        boolean overwriting = snapshotMapper.findByPeriodAndAccount(familyId, periodId, accountId).isPresent();
+        var previous = snapshotMapper.findByPeriodAndAccount(familyId, periodId, accountId);
+        boolean overwriting = previous.isPresent();
+        if (account.getType() == AccountType.FUTURES
+                && previous.map(PeriodSnapshot::getEndBalance).filter(b -> b.compareTo(normalizedBalance) == 0).isEmpty()) {
+            futuresRollMapper.pauseProgress(familyId, accountId);
+        }
 
         // ── v1.18.5 · 手填余额落到「持仓托管」账户时,差额要记进现金行 ──────────────
         //   不这么做的话,用户敲的数会被下一次自动估值按「持仓合计」重算抹掉 ——
@@ -621,13 +629,18 @@ public class EntryService {
     }
 
     /** v0.2 FR-32 · 软删转账(同时反向冲销 from + to 两端余额) */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EntryRow softDeleteTransfer(long familyId, long memberId, long transferId) {
         Transfer t = transferMapper.findById(familyId, transferId)
                 .orElseThrow(() -> new IllegalArgumentException("转账不存在: " + transferId));
         Period period = requireOpenPeriod(familyId, t.getPeriodId());
         Account from = requireAccount(familyId, t.getFromAccountId());
         Account to = requireAccount(familyId, t.getToAccountId());
+        lockFuturesAccounts(period, from, to);
+        if (from.getType() == AccountType.FUTURES || to.getType() == AccountType.FUTURES) {
+            t = transferMapper.findById(familyId, transferId)
+                    .orElseThrow(() -> new IllegalArgumentException("该划转已撤销"));
+        }
         // 反向:from +amount,to -amount(v1.18.1 · 与 addTransfer 同一条路由,否则撤销会把现金行留在原地)
         // 跨币种:收款方当初进账的是 to_amount,冲回也必须按同一个数,否则现金行会残留差额。
         BigDecimal backToAmount = t.receivedAmount();
@@ -643,7 +656,7 @@ public class EntryService {
         return rowFor(familyId, memberId, period.getId(), t.getFromAccountId());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EntryRow addTransfer(long familyId,
                                 long memberId,
                                 long periodId,
@@ -658,7 +671,7 @@ public class EntryService {
     }
 
     /** v1.32 · 带写入回执的划转(信用卡账单 / 交保费确认用);{@code receipt == null} 与上面逐字相同。 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EntryRow addTransfer(long familyId,
                                 long memberId,
                                 long periodId,
@@ -672,6 +685,7 @@ public class EntryService {
         Period period = requireOpenPeriod(familyId, periodId);
         Account fromAccount = requireAccount(familyId, fromAccountId);
         Account toAccount = requireAccount(familyId, toAccountId);
+        lockFuturesAccounts(period, fromAccount, toAccount);
         // 跨币种:转出按 amount(转出账户币种),转入按 toAmount(转入账户币种);同币种 toAmount=null → 两端同 amount
         boolean crossCcy = !fromAccount.getCurrency().equals(toAccount.getCurrency());
         BigDecimal effToAmount = (toAmount != null) ? toAmount : amount;
@@ -836,6 +850,7 @@ public class EntryService {
      */
     private void creditAccountBalance(long familyId, Period period, Account account, long memberId,
                                       BigDecimal delta, String reason) {
+        lockFuturesAccounts(period, account);
         /* v1.34.2 · 这个账户在之后的期里已经有人确认过余额(不是系统代填)→ 按用户选的 A / B(维护者 2026-10-15)。
          *   原来照常改这一期、只传导到下一个系统代填的期:后面确认过的期是断点,
          *   于是下一期凭空多出一笔等额收益 / 亏损(v1.33 真实用例:A 的 09 +1,000)。
@@ -866,6 +881,37 @@ public class EntryService {
         applyDeltaToBalance(period, account, memberId, delta, reason);
     }
 
+    private void lockFuturesAccounts(Period period, Account... accounts) {
+        long[] ids = java.util.Arrays.stream(accounts).filter(a -> a.getType() == AccountType.FUTURES)
+                .mapToLong(Account::getId).distinct().sorted().toArray();
+        if (ids.length == 0) return;
+        long familyId = period.getFamilyId();
+        periodMapper.lockById(familyId, period.getId()).filter(p -> p.getStatus() == PeriodStatus.OPEN)
+                .orElseThrow(() -> new IllegalStateException("周期已关闭,请先重开再修改"));
+        for (long id : ids) futuresRollMapper.lockAccount(familyId, id)
+                .orElseThrow(() -> new IllegalArgumentException("账户不存在或已归档"));
+    }
+
+    /** Invoked with the current period and dedicated futures account locked. */
+    public void applyFuturesValuation(Period period, Account account, long memberId, BigDecimal delta, String note) {
+        if (delta.signum() == 0) return;
+        long familyId = period.getFamilyId();
+        long accountId = account.getId();
+        var previous = snapshotMapper.findByPeriodAndAccount(familyId, period.getId(), accountId)
+                .or(() -> snapshotMapper.findLatestBefore(familyId, accountId, period.getPeriodStart(), 1).stream().findFirst())
+                .map(PeriodSnapshot::getEndBalance).orElse(BigDecimal.ZERO);
+        var balance = previous.add(delta);
+        var source = com.family.finance.domain.ledger.LedgerSource.SYNC_FUTURES.name();
+        snapshotMapper.upsertOwned(familyId, PeriodSnapshot.builder()
+                .periodId(period.getId()).accountId(accountId).endBalance(balance).submittedBy(memberId)
+                .note(note).sourceTag(source).build());
+        snapshotTodoMapper.markDone(familyId, period.getId(), accountId, memberId);
+        stockValuationEventMapper.insert(com.family.finance.domain.stock.StockValuationEvent.builder()
+                .familyId(familyId).accountId(accountId).periodId(period.getId()).prevBalance(previous)
+                .newBalance(balance).delta(delta).triggerKind("CRON").note(note).sourceTag(source).build());
+        eventPublisher.publishEvent(new com.family.finance.service.lens.LensStaleEvent(familyId));
+    }
+
     /**
      * v1.21 · 批量导入落库之后,<b>一次性</b>把账户余额扣掉(或撤销时加回)。
      *
@@ -888,7 +934,7 @@ public class EntryService {
         eventPublisher.publishEvent(new com.family.finance.service.lens.LensStaleEvent(familyId));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EntryRow quickTransfer(long familyId,
                                   long memberId,
                                   long fromAccountId,

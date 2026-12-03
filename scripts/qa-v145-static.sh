@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+java=src/main/java/com/family/finance
+bash scripts/qa-v144-static.sh
+rg -q 'CREATE TABLE futures_equity_progress' db/migration/V84__futures_equity_progress.sql
+rg -q 'UPDATE futures_equity_progress SET paused=TRUE' db/rollback/v1.45.sql
+rg -q 'futures_equity_progress.csv' "$java/service/export/CsvExportService.java"
+rg -q 'new Table\("futures_equity_progress"' "$java/service/trash/AccountTrashSpec.java"
+for script in deploy/deploy.sh deploy/_deploy-macos.sh docker/clean-dev-data.sh; do
+  rg -q 'TRUNCATE TABLE futures_equity_progress' "$script"
+  bash -n "$script"
+done
+rg -q 'lockBalancePeriod' "$java/service/futures/FuturesEquityService.java"
+rg -q 'current.net\(\).subtract\(progress.appliedNet\(\)\)' "$java/service/futures/FuturesEquityService.java"
+rg -q 'refreshFuturesBalances' "$java/service/stock/StockPriceScheduler.java"
+rg -q 'refreshFuturesBalances' "$java/service/stock/ValuationRefreshService.java"
+rg -q 'equity=\$\{v.balance\}' src/main/resources/templates/accounts/futures-roll.html
+python3 scripts/family-isolation-audit.py
+echo 'PASS v1.45: ledger valuation, rollback, family scope, export and cleanup'

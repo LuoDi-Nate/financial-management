@@ -12,6 +12,7 @@ import com.family.finance.domain.snapshot.PeriodSnapshot;
 import com.family.finance.domain.transfer.Transfer;
 import com.family.finance.repository.AccountMapper;
 import com.family.finance.repository.FuturesRollMapper;
+import com.family.finance.repository.FuturesRollMapper.EquityProgress;
 import com.family.finance.repository.PeriodMapper;
 import com.family.finance.repository.SnapshotMapper;
 import com.family.finance.repository.TransferMapper;
@@ -19,6 +20,7 @@ import com.family.finance.service.EntryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -46,6 +48,7 @@ public class FuturesRollService {
     private final EntryService entry;
     private final FuturesRollMarket market;
     private final ObjectMapper json;
+    private final FuturesEquityService equityService;
 
     public record GroupView(Group group, List<Position> positions, Profit daily, Profit monthly, Profit all,
                             RollStatus rollStatus, String reminder, List<Quote> candidates) {}
@@ -55,7 +58,8 @@ public class FuturesRollService {
                        LocalDate date, LocalDate marketDate, Mode mode, Profit daily, Profit monthly, Profit all,
                        BrokerDay broker, BigDecimal estimate, BigDecimal difference, BigDecimal notional,
                        BigDecimal margin, BigDecimal available, BigDecimal leverage, boolean brokerFundsCurrent,
-                       boolean fundDatesComplete, boolean canAdopt, boolean stale, String risk) {
+                       boolean fundDatesComplete, boolean canAdopt, boolean stale, String risk,
+                       EquityProgress valuation, boolean valuationPending) {
         public BigDecimal fundsUsed() {
             if (!brokerFundsCurrent || broker.margin() == null || broker.equity().signum() <= 0) return null;
             BigDecimal occupied = broker.orderMargin() == null ? broker.margin() : broker.margin().add(broker.orderMargin());
@@ -76,7 +80,13 @@ public class FuturesRollService {
         Book book = stored == null ? Book.empty() : read(stored);
         Period period = periods.findBalancePeriod(family).orElse(null);
         BigDecimal balance = period == null ? null : snapshots.findByPeriodAndAccount(family, period.getId(), accountId)
+                .or(() -> snapshots.findLatestBefore(family, accountId, period.getPeriodStart(), 1).stream().findFirst())
                 .map(PeriodSnapshot::getEndBalance).orElse(null);
+        if (balance == null && period == null) {
+            balance = snapshots.findLatestBefore(family, accountId, FuturesRollMarket.today().plusDays(1), 1)
+                    .stream().findFirst().map(PeriodSnapshot::getEndBalance).orElse(null);
+        }
+        var progress = books.progress(family, accountId).orElse(null);
         LocalDate today = FuturesRollMarket.today();
         // Legacy equity is anchored at start; position history can go further back.
         LocalDate start = book.start() == null ? today.minusDays(7) : book.start();
@@ -105,23 +115,28 @@ public class FuturesRollService {
                     .subtract(broker.missingNetFunding() == null ? ZERO : broker.missingNetFunding());
         }
         BigDecimal notional = knownSum(positions.stream().map(Position::notional));
-        boolean brokerCurrent = broker != null && broker.wholeAccount() && !broker.date().isBefore(fundedThrough) && mode == Mode.SETTLEMENT;
+        boolean brokerCurrent = broker != null && broker.wholeAccount() && broker.date().equals(date)
+                && broker.equity().compareTo(balance == null ? ZERO : balance) == 0
+                && !broker.date().isBefore(fundedThrough) && mode == Mode.SETTLEMENT;
         BigDecimal margin = brokerCurrent && broker.margin() != null ? broker.margin() : knownSum(positions.stream().map(Position::referenceMargin));
-        BigDecimal equity = brokerCurrent ? broker.equity() : book.openingEquity() == null ? balance : estimate;
-        BigDecimal available = brokerCurrent ? broker.available()
+        BigDecimal equity = balance;
+        BigDecimal available = brokerCurrent && broker.available() != null ? broker.available()
                 : equity == null || margin == null ? null : equity.subtract(margin);
         boolean openingPresent = book.openingTransferId() == null || funding.stream().anyMatch(Funding::opening);
-        boolean stale = !positions.isEmpty() && (notional == null || marketDate == null || marketDate.isBefore(today.minusDays(3)));
+        boolean stale = !positions.isEmpty() && (notional == null || marketDate == null || marketDate.isBefore(today.minusDays(3))
+                || progress != null && (progress.valuationDate() == null || progress.valuationDate().isBefore(date)));
         BigDecimal leverage = !stale && openingPresent && notional != null && equity != null && fundedThrough.equals(date)
                 && equity.signum() > 0 && (brokerCurrent || fundDatesComplete && all.complete())
-                && (brokerCurrent ? broker.date().equals(date) : estimate != null && book.completeCoverage())
+                && (brokerCurrent || progress != null && !progress.paused())
                 ? notional.divide(equity, 2, RoundingMode.HALF_UP) : null;
         boolean adopt = broker != null && broker.wholeAccount() && contains(period, broker.date()) && !broker.date().isBefore(latestFund)
-                && !book.adoptedPeriods().containsKey(broker.date());
+                && (!book.adoptedPeriods().containsKey(broker.date())
+                    || eligible(account) && (progress == null || progress.paused()));
         var sources = accounts.findAllByFamily(family).stream().filter(a -> a.getId() != accountId && supports(a)).toList();
         return new View(account, book, stored == null ? 0 : stored.revision(), period, balance, sources, funding,
                 groups, date, marketDate, mode, daily, monthly, all, broker, estimate, difference, notional, margin,
-                available, leverage, brokerCurrent, fundDatesComplete, adopt, stale, risk(book, equity, available, stale));
+                available, leverage, brokerCurrent, fundDatesComplete, adopt, stale, risk(book, equity, available, stale),
+                progress, eligible(account) && !book.groups().isEmpty() && (progress == null || progress.paused()));
     }
 
     private GroupView groupView(Book book, Group group, Map<LocalDate, MarketDay> history,
@@ -174,8 +189,11 @@ public class FuturesRollService {
     private static Funding funding(Book book, Transfer transfer, long accountId) {
         boolean incoming = transfer.getToAccountId() == accountId;
         LocalDate dated = book.fundingDates().get(transfer.getId());
-        return new Funding(transfer.getId(), dated == null ? transfer.getOccurredAt() : dated,
-                incoming ? transfer.receivedAmount() : transfer.getAmount().negate(), dated != null,
+        LocalDate effective = dated == null ? transfer.getOccurredAt() : dated;
+        if (effective == null) effective = transfer.getSubmittedAt() == null ? FuturesRollMarket.today()
+                : transfer.getSubmittedAt().toLocalDate();
+        return new Funding(transfer.getId(), effective,
+                incoming ? transfer.receivedAmount() : transfer.getAmount().negate(), dated != null || transfer.getOccurredAt() != null,
                 Objects.equals(book.openingTransferId(), transfer.getId()));
     }
 
@@ -202,6 +220,7 @@ public class FuturesRollService {
     @Transactional
     public void fund(long family, long member, long id, long revision, LocalDate date, BigDecimal amount,
                      Long source, Long existing, boolean outgoing) {
+        if (eligible(requireAccount(family, id))) throw new IllegalArgumentException("请在通用填报登记期货出入金");
         past(date);
         if (source != null && existing != null) throw new IllegalArgumentException("请选择一种资金录入方式");
         if (source == null && existing == null) throw new IllegalArgumentException("请选择对应的通用划转");
@@ -234,9 +253,13 @@ public class FuturesRollService {
         return book.withFundingDates(dates);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void open(long family, long id, long revision, Product product, Cycle cycle, Trade trade) {
         if (product == null || cycle == null || trade.kind().exits()) throw new IllegalArgumentException("请选择标的及滚动周期");
+        var period = periods.lockBalancePeriod(family).orElse(null);
+        var account = lock(family, id);
+        boolean unified = eligible(account);
+        if (unified && trade.kind() != Kind.OPEN) throw new IllegalArgumentException("请录入实际开仓成交");
         edit(family, id, revision, true, book -> {
             var choice = market.contracts(product, trade.date()).contracts().stream()
                     .filter(q -> q.code().equals(trade.contract())).findFirst()
@@ -246,7 +269,19 @@ public class FuturesRollService {
             var groups = new ArrayList<>(book.groups());
             if (groups.size() >= 100) throw new IllegalArgumentException("已到仓位组数上限");
             groups.add(new Group(UUID.randomUUID().toString(), product, cycle, List.of(opening), null));
-            return book.withGroups(groups);
+            Book next = book.withGroups(groups);
+            if (unified && contains(period, opening.date())) {
+                var progress = books.progress(family, id).orElse(null);
+                if (progress == null && book.start() == null && book.groups().isEmpty()
+                        && book.openingEquity() == null && opening.date().equals(FuturesRollMarket.today())) {
+                    progress = new EquityProgress(id, opening.date(), ZERO, false,
+                            FuturesEquityCalculator.coveredTrades(next, opening.date(), false), ZERO, null, null, false);
+                    books.saveProgress(family, progress);
+                    next = next.withCompleteCoverage(true);
+                }
+                if (progress != null) equityService.apply(family, period, account, next, progress, null);
+            }
+            return next;
         });
     }
 
@@ -258,21 +293,21 @@ public class FuturesRollService {
                 null, null, trade.referenceMargin());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void trade(long family, long id, long revision, String groupId, Trade trade, String replaceId) {
         recordTrade(family, id, revision, groupId, trade, replaceId, false);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void closeEarly(long family, long id, long revision, String groupId, Trade trade) {
         if (trade.kind() != Kind.CLOSE) throw new IllegalArgumentException("请选择平仓成交");
         recordTrade(family, id, revision, groupId, trade, null, true);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteGroup(long family, long id, long revision, String groupId, boolean confirmed) {
         if (!confirmed) throw new IllegalArgumentException("请确认删除这组误录仓位");
-        edit(family, id, revision, book -> {
+        editPositions(family, id, revision, book -> {
             var groups = new ArrayList<>(book.groups());
             if (!groups.removeIf(group -> group.id().equals(groupId))) {
                 throw new IllegalArgumentException("找不到这个滚贴水仓位");
@@ -283,7 +318,7 @@ public class FuturesRollService {
 
     private void recordTrade(long family, long id, long revision, String groupId, Trade trade,
                              String replaceId, boolean endWhenFlat) {
-        edit(family, id, revision, book -> replaceGroup(book, groupId, group -> {
+        editPositions(family, id, revision, book -> replaceGroup(book, groupId, group -> {
             validateTrade(group.product(), trade);
             var trades = new ArrayList<>(group.trades());
             if (replaceId == null || replaceId.isBlank()) {
@@ -305,6 +340,19 @@ public class FuturesRollService {
             }
             return updated;
         }));
+    }
+
+    private void editPositions(long family, long id, long revision, UnaryOperator<Book> change) {
+        Period period = periods.lockBalancePeriod(family).orElse(null);
+        Account account = lock(family, id);
+        edit(family, id, revision, book -> {
+            Book next = change.apply(book);
+            if (period != null && eligible(account)) {
+                books.progress(family, id).ifPresent(progress ->
+                        equityService.apply(family, period, account, next, progress, null));
+            }
+            return next;
+        });
     }
 
     @Transactional
@@ -351,30 +399,50 @@ public class FuturesRollService {
     @Transactional
     public void preferences(long family, long id, long revision, boolean coverage, boolean pause, BigDecimal threshold) {
         nonnegative(threshold, "低可用资金阈值");
-        edit(family, id, revision, book -> book.withCompleteCoverage(coverage).withRemindersPaused(pause).withLowFunds(threshold));
+        edit(family, id, revision, book -> {
+            if (!coverage) books.pauseProgress(family, id);
+            return book.withCompleteCoverage(coverage).withRemindersPaused(pause).withLowFunds(threshold);
+        });
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void adopt(long family, long member, long id, long revision, LocalDate date) {
+        var locked = periods.lockBalancePeriod(family).orElse(null);
+        var account = lock(family, id);
         edit(family, id, revision, book -> {
-            if (book.adoptedPeriods().containsKey(date)) return book;
+            var progress = books.progress(family, id).orElse(null);
+            if (book.adoptedPeriods().containsKey(date)
+                    && (!eligible(account) || progress != null && !progress.paused())) return book;
             BrokerDay broker = book.brokerDays().stream().filter(s -> s.wholeAccount() && s.date().equals(date))
                     .findFirst().orElseThrow(() -> new IllegalArgumentException("请选择覆盖全账户的券商结算单"));
             if (book.brokerDays().stream().anyMatch(day -> day.date().isAfter(date))) throw stale();
             if (transfers.findCommittedForAccount(family, id).stream().map(t -> funding(book, t, id))
-                    .anyMatch(f -> f.dated() && f.date().isAfter(date))) {
+                    .anyMatch(f -> f.date().isAfter(date) || !f.dated() && f.date().equals(date))) {
                 throw new IllegalArgumentException("结算单之后已有出入金，请采用更新的结算权益");
             }
             if (broker.missingNetFunding() != null && broker.missingNetFunding().signum() != 0) {
                 throw new IllegalArgumentException("请先在通用账户补记资金，再核对结算单");
             }
-            Period period = periods.findBalancePeriod(family).filter(p -> contains(p, date))
-                    .orElseThrow(() -> new IllegalArgumentException("仅可将进行期内的结算权益填入本期余额"));
+            Period period = locked;
+            if (!contains(period, date)) throw new IllegalArgumentException("仅可将进行期内的结算权益填入本期余额");
+            var anchor = eligible(account) && book.completeCoverage()
+                    ? FuturesEquityCalculator.settledNotional(book, market.load(date, date).get(date), date)
+                    : Optional.<BigDecimal>empty();
             entry.submitBalance(family, member, period.getId(), id, broker.equity(), List.of(), List.of(), "采用期货券商结算权益 " + date);
+            if (anchor.isPresent()) {
+                books.saveProgress(family, new EquityProgress(id, date, anchor.get(), true,
+                        FuturesEquityCalculator.coveredTrades(book, date, true), ZERO, date, "SETTLEMENT", false));
+            } else if (eligible(account)) {
+                books.pauseProgress(family, id);
+            }
             var adopted = new HashMap<>(book.adoptedPeriods());
             adopted.put(date, period.getId());
             return book.withAdoptedPeriods(adopted);
         });
+    }
+
+    private static boolean eligible(Account account) {
+        return FuturesEquityService.eligible(account);
     }
 
     private void edit(long family, long id, long revision, UnaryOperator<Book> change) {

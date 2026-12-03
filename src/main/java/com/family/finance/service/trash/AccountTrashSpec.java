@@ -36,6 +36,7 @@ public final class AccountTrashSpec {
             new Table("holding_allocation", "t.holding_id IN (SELECT h.id FROM stock_holding h JOIN account x ON x.id = h.account_id WHERE x.family_id = #{familyId} AND h.account_id = #{accountId})"),
             new Table("holding_share_event", "t.family_id = #{familyId} AND t.account_id = #{accountId}"),
             new Table("futures_roll_book", "t.family_id = #{familyId} AND t.account_id = #{accountId}"),
+            new Table("futures_equity_progress", "t.family_id = #{familyId} AND t.account_id = #{accountId}"),
             new Table("stock_valuation_event", "t.family_id = #{familyId} AND t.account_id = #{accountId}"),
             new Table("stock_holding", "t.account_id = #{accountId} AND " + OWN_ACCOUNT),
             new Table("principal_adjustment", "t.family_id = #{familyId} AND t.account_id = #{accountId}"),

@@ -33,11 +33,12 @@
       </label>
       <label data-open-fee><span class="field-label">手续费（元）</span><input class="field-input field-input-num w-full" name="fee" type="number" min="0" step="0.01" th:value="${openingDraft.fee}" data-priv="amount"></label>
     </div>
-    <details class="mt-4 border-t border-rule pt-3" th:open="${openingDraft.index != null or openingDraft.margin != null}">
+    <details class="mt-4 border-t border-rule pt-3" th:open="${openingDraft.index != null or openingDraft.margin != null or openingDraft.marginRate != null}">
       <summary class="cursor-pointer text-sm">补充数据 · 选填</summary>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
         <label data-open-index><span class="field-label">成交时指数（点）</span><input class="field-input field-input-num w-full" name="index" type="number" min="0.0001" step="0.0001" th:value="${openingDraft.index}" data-priv="amount"><span class="text-xs text-ink-subtle">用来拆分指数涨跌与贴水收益。缺少点位时，该段损益列入未归因。</span></label>
-        <label><span class="field-label">此仓位保证金参考（元）</span><input class="field-input field-input-num w-full" name="margin" type="number" min="0" step="0.01" th:value="${openingDraft.margin}" data-priv="amount"></label>
+        <label th:if="${v.account.type.name() == 'FUTURES'}"><span class="field-label">保证金率（%）</span><input class="field-input field-input-num w-full" name="marginRate" type="number" min="0.01" max="100" step="0.01" th:value="${openingDraft.marginRate}"></label>
+        <label th:unless="${v.account.type.name() == 'FUTURES'}"><span class="field-label">此仓位保证金参考（元）</span><input class="field-input field-input-num w-full" name="margin" type="number" min="0" step="0.01" th:value="${openingDraft.margin}" data-priv="amount"></label>
       </div>
     </details>
   </div>

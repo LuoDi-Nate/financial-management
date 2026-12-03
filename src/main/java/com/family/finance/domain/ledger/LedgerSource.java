@@ -27,6 +27,8 @@ public enum LedgerSource {
     /** v1.30 · 场外基金净值更新 / 货币基金收益结转后自动估值 */
     SYNC_FUND_NAV("自动 · 基金净值", "auto"),
 
+    SYNC_FUTURES("自动 · 期货估值", "auto"),
+
     /** 富途 OpenD 同步持仓后引起的变动 */
     SYNC_BROKER_FUTU("自动 · 富途", "broker"),
 
@@ -73,7 +75,7 @@ public enum LedgerSource {
     /** 是不是"自动来的"(页面上可能只想区分手动 vs 自动)。 */
     public boolean isAutomatic() {
         return this == SYNC_STOCK_API || this == SYNC_METAL_API || this == SYNC_CRYPTO_API
-                || this == SYNC_FUND_NAV || "broker".equals(group);
+                || this == SYNC_FUND_NAV || this == SYNC_FUTURES || "broker".equals(group);
     }
 
     /**

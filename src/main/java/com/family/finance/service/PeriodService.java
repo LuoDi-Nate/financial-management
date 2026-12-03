@@ -131,7 +131,7 @@ public class PeriodService {
      */
     @Transactional
     public int forceClose(long familyId, long periodId, long actorMemberId) {
-        Period period = periodMapper.findById(familyId, periodId)
+        Period period = periodMapper.lockById(familyId, periodId)
                 .orElseThrow(() -> new IllegalArgumentException("周期不存在: " + periodId));
         if (period.getStatus() != PeriodStatus.OPEN) {
             throw new IllegalStateException("周期已是 CLOSED,无需强制关闭");

@@ -46,6 +46,7 @@ public class AccountService {
     private final com.family.finance.repository.FamilyMapper familyMapper;
     private final com.family.finance.repository.StockHoldingMapper holdings;
     private final com.family.finance.repository.BrokerLinkMapper brokerLinks;
+    private final com.family.finance.repository.FuturesRollMapper futuresBooks;
 
     public List<Account> findActiveByFamily(long familyId) {
         return accountMapper.findActiveByFamily(familyId);
@@ -242,6 +243,10 @@ public class AccountService {
             update.setProductCategoryCode(existing.getProductCategoryCode());
         }
         accountMapper.update(update);
+        if (existing.getType() != update.getType()
+                && (existing.getType() == AccountType.FUTURES || update.getType() == AccountType.FUTURES)) {
+            futuresBooks.pauseProgress(me.getFamilyId(), accountId);
+        }
         eventPublisher.publishEvent(new com.family.finance.service.lens.LensStaleEvent(me.getFamilyId())); // v1.1.1 透视缓存后台换新
         auditLogService.record(me.getFamilyId(), me.getMemberId(), AuditLogType.ACCOUNT_UPDATE,
                 "account", accountId, "更新账户 " + update.getDisplayName());
@@ -264,6 +269,7 @@ public class AccountService {
     @Transactional
     public int archive(MemberPrincipal me, long accountId) {
         accountMapper.archive(me.getFamilyId(), accountId);
+        futuresBooks.pauseProgress(me.getFamilyId(), accountId);
         eventPublisher.publishEvent(new com.family.finance.service.lens.LensStaleEvent(me.getFamilyId())); // v1.1.1 透视缓存后台换新
         auditLogService.record(me.getFamilyId(), me.getMemberId(), AuditLogType.ACCOUNT_ARCHIVE,
                 "account", accountId, "归档账户");

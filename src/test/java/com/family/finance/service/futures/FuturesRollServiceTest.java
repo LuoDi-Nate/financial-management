@@ -34,18 +34,20 @@ class FuturesRollServiceTest {
     private final EntryService entry = mock(EntryService.class);
     private final FuturesRollMarket market = spy(new FuturesRollMarket(books, json));
     private final FuturesRollService service = new FuturesRollService(accounts, books, mock(TransferMapper.class),
-            mock(PeriodMapper.class), mock(SnapshotMapper.class), entry, market, json);
+            mock(PeriodMapper.class), mock(SnapshotMapper.class), entry, market, json, mock(FuturesEquityService.class));
 
     @Test
     void firstHoldingCanUseHistoricalContractWithoutCachedQuotes() throws Exception {
         var saved = store(null);
 
-        service.open(FAMILY, ACCOUNT, 0, Product.IF, Cycle.MONTH, trade(Kind.BASELINE, TRADE_DAY, "3000"));
+        assertThatThrownBy(() -> service.open(FAMILY, ACCOUNT, 0, Product.IF, Cycle.MONTH,
+                trade(Kind.BASELINE, TRADE_DAY, "3000"))).isInstanceOf(IllegalArgumentException.class);
+        service.open(FAMILY, ACCOUNT, 0, Product.IF, Cycle.MONTH, trade(Kind.OPEN, TRADE_DAY, "3000"));
 
         var book = json.readValue(saved.get().bookJson(), Book.class);
         assertThat(book.start()).isEqualTo(TRADE_DAY);
         assertThat(book.groups().getFirst().trades()).singleElement().satisfies(t -> {
-            assertThat(t.kind()).isEqualTo(Kind.BASELINE);
+            assertThat(t.kind()).isEqualTo(Kind.OPEN);
             assertThat(t.contract()).isEqualTo(HISTORICAL);
         });
         assertThatThrownBy(() -> service.open(FAMILY, ACCOUNT, 0, Product.IF, Cycle.MONTH,

@@ -5,6 +5,8 @@ import com.family.finance.repository.StockHoldingMapper;
 import com.family.finance.repository.StockHoldingMapper.TickerMarket;
 import com.family.finance.service.config.FamilyConfigService;
 import com.family.finance.service.futures.FuturesRollMarket;
+import com.family.finance.service.futures.FuturesEquityService;
+import com.family.finance.repository.FuturesRollMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -53,19 +55,24 @@ public class StockPriceScheduler {
      */
     private final com.family.finance.service.fund.FundNavService fundNavService;
     private final FuturesRollMarket futuresRollMarket;
+    private final FuturesEquityService futuresEquity;
+    private final FuturesRollMapper futuresBooks;
 
     public StockPriceScheduler(StockHoldingMapper holdingMapper,
                                StockPriceFetcher fetcher,
                                FamilyConfigService configService,
                                AccountValuationService valuationService,
                                com.family.finance.service.fund.FundNavService fundNavService,
-                               FuturesRollMarket futuresRollMarket) {
+                               FuturesRollMarket futuresRollMarket,
+                               FuturesEquityService futuresEquity, FuturesRollMapper futuresBooks) {
         this.holdingMapper = holdingMapper;
         this.fetcher = fetcher;
         this.configService = configService;
         this.valuationService = valuationService;
         this.fundNavService = fundNavService;
         this.futuresRollMarket = futuresRollMarket;
+        this.futuresEquity = futuresEquity;
+        this.futuresBooks = futuresBooks;
         log.info("StockPriceScheduler initialized · enabled-source=DB(family_runtime_config.stock_fetch_enabled)");
     }
 
@@ -92,6 +99,7 @@ public class StockPriceScheduler {
             persisted = fetchMarket(Market.CN);
         } finally {
             refreshFuturesQuotes();
+            refreshFuturesBalances(FAMILY_ID, null);
             refreshValuationsAfterCron(Market.CN, persisted);
         }
     }
@@ -103,6 +111,18 @@ public class StockPriceScheduler {
             log.warn("期货公共行情同步失败", e);
             return 0;
         }
+    }
+
+    int refreshFuturesBalances(long familyId, Long memberId) {
+        int refreshed = 0;
+        for (long id : futuresBooks.activeEquityAccounts(familyId)) {
+            try {
+                if (futuresEquity.refresh(familyId, id, memberId)) refreshed++;
+            } catch (RuntimeException ex) {
+                log.warn("期货账户估值失败 · account={} · {}", id, ex.getClass().getSimpleName());
+            }
+        }
+        return refreshed;
     }
 
     /** 港股 · 默认工作日 16:30 · cron 由 stock_cron_hk 配 */
