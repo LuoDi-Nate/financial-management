@@ -106,6 +106,14 @@ public class CsvExportService {
                     line(writer, s(book.accountId()), s(book.revision()), e(book.bookJson()));
                 }
             });
+            if (futuresRollMapper != null) writeEntry(zip, "futures_equity_progress.csv", writer -> {
+                line(writer, "account_id", "anchor_date", "anchor_notional", "settled_anchor", "covered_trades",
+                        "applied_net", "valuation_date", "price_mode", "paused");
+                for (var row : futuresRollMapper.allProgress(familyId)) {
+                    line(writer, s(row.accountId()), s(row.anchorDate()), s(row.anchorNotional()), s(row.settledAnchor()),
+                            e(row.coveredTrades()), s(row.appliedNet()), s(row.valuationDate()), e(row.priceMode()), s(row.paused()));
+                }
+            });
 
             List<Period> periods = periodMapper.findAllByFamily(familyId);
             writeEntry(zip, "periods.csv", writer -> {

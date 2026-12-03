@@ -34,6 +34,7 @@ import java.util.UUID;
 public class FuturesRollController {
     private final FuturesRollService service;
     private final FuturesRollMarket market;
+    private final com.family.finance.service.futures.FuturesEquityService futuresEquity;
     private final NavService nav;
 
     @GetMapping
@@ -96,7 +97,9 @@ public class FuturesRollController {
                                                              @RequestParam Product product,
                                                              @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         service.requireAccount(me.getFamilyId(), id);
-        return market.refreshContracts(product, date);
+        var choices = market.refreshContracts(product, date);
+        if (choices.quoteDate() != null) futuresEquity.refresh(me.getFamilyId(), id, me.getMemberId());
+        return choices;
     }
 
     @PostMapping
@@ -105,7 +108,8 @@ public class FuturesRollController {
         long family = me.getFamilyId();
         String returnTab = switch (form.action == null ? "" : form.action) {
             case "trade", "plan", "broker", "adopt", "deleteGroup" -> "records";
-            case "preferences", "refresh" -> "settings";
+            case "preferences" -> "settings";
+            case "refresh" -> form.revision == 0 ? "overview" : "settings";
             case "open" -> "open";
             case "close" -> "close";
             default -> "overview";
@@ -140,7 +144,9 @@ public class FuturesRollController {
                 case "refresh" -> {
                     service.view(family, id, Mode.SETTLEMENT);
                     int count = market.refresh(form.date, form.deadline);
-                    message = count == 0 ? "当前未取得合约日行情，保留已有数据" : "已核对 " + count + " 个交易日的合约行情";
+                    boolean valued = futuresEquity.refresh(family, id, me.getMemberId());
+                    message = (count == 0 ? "本次未获取新合约行情" : "已核对 " + count + " 个交易日的合约行情")
+                            + (valued ? "，已核对账户估值" : "，保留已记余额");
                 }
                 default -> throw new IllegalArgumentException("此操作不可用");
             }
@@ -192,6 +198,7 @@ public class FuturesRollController {
         private BigDecimal fee;
         private BigDecimal index;
         private BigDecimal margin;
+        private BigDecimal marginRate;
         private BigDecimal orderMargin;
         private BigDecimal available;
         private BigDecimal missingNetFunding;
@@ -208,7 +215,16 @@ public class FuturesRollController {
         }
 
         private Trade trade(Kind tradeKind) {
-            return new Trade(UUID.randomUUID().toString(), tradeKind, code(contract), date, lots, price, fee, index, margin);
+            BigDecimal reference = margin;
+            if (marginRate != null) {
+                if (product == null || price == null || marginRate.signum() <= 0
+                        || marginRate.compareTo(BigDecimal.valueOf(100)) > 0 || margin != null) {
+                    throw new IllegalArgumentException("请填写有效的保证金率");
+                }
+                reference = price.multiply(BigDecimal.valueOf((long) lots * product.multiplier))
+                        .multiply(marginRate.movePointLeft(2)).setScale(2, java.math.RoundingMode.HALF_EVEN);
+            }
+            return new Trade(UUID.randomUUID().toString(), tradeKind, code(contract), date, lots, price, fee, index, reference);
         }
     }
 }

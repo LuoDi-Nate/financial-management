@@ -45,6 +45,7 @@ public class ValuationRefreshService {
             }
         }
         int futuresQuoteDays = scheduler.refreshFuturesQuotes();
+        int futuresAccounts = scheduler.refreshFuturesBalances(familyId, memberId);
         FundNavService.Report funds;
         try {
             funds = fundNavService.refresh(familyId, FundNavService.BUTTON_THROTTLE);
@@ -54,7 +55,7 @@ public class ValuationRefreshService {
         }
         Integer accounts = null;
         try {
-            accounts = valuationService.refreshAllForFamily(familyId, AccountValuationService.TriggerKind.MANUAL, memberId);
+            accounts = futuresAccounts + valuationService.refreshAllForFamily(familyId, AccountValuationService.TriggerKind.MANUAL, memberId);
         } catch (Exception e) {
             log.warn("refresh · valuation refresh failed: {}", e.toString());
         }

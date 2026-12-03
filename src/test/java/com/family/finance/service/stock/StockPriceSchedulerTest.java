@@ -41,6 +41,10 @@ class StockPriceSchedulerTest {
     private FamilyConfigService configService;
     private AccountValuationService valuationService;
     private FuturesRollMarket futures;
+    private final com.family.finance.service.futures.FuturesEquityService futuresEquity =
+            mock(com.family.finance.service.futures.FuturesEquityService.class);
+    private final com.family.finance.repository.FuturesRollMapper futuresBooks =
+            mock(com.family.finance.repository.FuturesRollMapper.class);
     private StockPriceScheduler scheduler;
 
     @BeforeEach
@@ -51,7 +55,7 @@ class StockPriceSchedulerTest {
         valuationService = mock(AccountValuationService.class);
         futures = mock(FuturesRollMarket.class);
         scheduler = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService,
-                mock(com.family.finance.service.fund.FundNavService.class), futures);
+                mock(com.family.finance.service.fund.FundNavService.class), futures, futuresEquity, futuresBooks);
 
         // 默认开启,有持仓
         when(configService.getBoolean(eq(1L), eq(FamilyConfigService.K_STOCK_ENABLED), any(Boolean.class)))
@@ -63,7 +67,7 @@ class StockPriceSchedulerTest {
     @Test
     void cronRun_syncsFundsBeforeValuation() {
         var funds = org.mockito.Mockito.mock(com.family.finance.service.fund.FundNavService.class);
-        var s = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService, funds, futures);
+        var s = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService, funds, futures, futuresEquity, futuresBooks);
         when(holdingMapper.findDistinctAutoTickersByMarket("US")).thenReturn(List.of(new TickerMarket("BABA", "US")));
 
         s.fetchUsStocks();
@@ -77,7 +81,7 @@ class StockPriceSchedulerTest {
     void cronRun_fundSyncFailure_doesNotBlockValuation() {
         var funds = org.mockito.Mockito.mock(com.family.finance.service.fund.FundNavService.class);
         org.mockito.Mockito.doThrow(new RuntimeException("eastmoney down")).when(funds).refreshAllFamilies();
-        var s = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService, funds, futures);
+        var s = new StockPriceScheduler(holdingMapper, fetcher, configService, valuationService, funds, futures, futuresEquity, futuresBooks);
 
         s.fetchCrypto();
 

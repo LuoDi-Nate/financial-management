@@ -296,6 +296,7 @@ TRUNCATE TABLE period; TRUNCATE TABLE account;
 --   只清 period / account 的话编号会被重用 → 演示账户的类型按编号挂到用户自己的账户上
 --   (用户的「中国银行(现金)」在当期被当成了贷款)。新加任何按期 / 按账户定格的表,这里都要加一行。
 TRUNCATE TABLE period_account_attr; TRUNCATE TABLE period_account_group; TRUNCATE TABLE holding_share_event; TRUNCATE TABLE fund_nav_snapshot; TRUNCATE TABLE principal_adjustment; TRUNCATE TABLE fixed_flow_occurrence; TRUNCATE TABLE fixed_flow; TRUNCATE TABLE account_trash; TRUNCATE TABLE retirement_plan; TRUNCATE TABLE futures_roll_book;
+TRUNCATE TABLE futures_equity_progress;
 -- v0.3 引入的用户填报数据(没有 V*.sql seed · 但保险起见也清)
 TRUNCATE TABLE stock_holding; TRUNCATE TABLE stock_price_snapshot;
 TRUNCATE TABLE family_goal; TRUNCATE TABLE goal_ai_report;

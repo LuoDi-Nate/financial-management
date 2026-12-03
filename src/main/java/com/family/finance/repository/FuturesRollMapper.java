@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,44 @@ import java.util.Optional;
 public interface FuturesRollMapper {
     record BookRow(long accountId, long revision, String bookJson) {}
     record MarketRow(LocalDate tradeDate, String marketJson) {}
+    record EquityProgress(long accountId, LocalDate anchorDate, BigDecimal anchorNotional, boolean settledAnchor,
+                          String coveredTrades, BigDecimal appliedNet, LocalDate valuationDate,
+                          String priceMode, boolean paused) {}
+
+    String PROGRESS_COLUMNS = "account_id, anchor_date, anchor_notional, settled_anchor, covered_trades, "
+            + "applied_net, valuation_date, price_mode, paused";
+
+    @Select("SELECT " + PROGRESS_COLUMNS
+            + " FROM futures_equity_progress WHERE family_id=#{familyId} AND account_id=#{accountId}")
+    Optional<EquityProgress> progress(@Param("familyId") long familyId, @Param("accountId") long accountId);
+
+    @Select("SELECT " + PROGRESS_COLUMNS + " FROM futures_equity_progress WHERE family_id=#{familyId} ORDER BY account_id")
+    List<EquityProgress> allProgress(@Param("familyId") long familyId);
+
+    @Select("""
+            SELECT e.account_id FROM futures_equity_progress e JOIN account a
+            ON a.id=e.account_id AND a.family_id=e.family_id
+            WHERE e.family_id=#{familyId} AND e.paused=FALSE AND a.type='FUTURES' AND a.archived_at IS NULL
+            ORDER BY e.account_id
+            """)
+    List<Long> activeEquityAccounts(@Param("familyId") long familyId);
+
+    @Insert("""
+            INSERT INTO futures_equity_progress(account_id, family_id, anchor_date, anchor_notional,
+                settled_anchor, covered_trades, applied_net, valuation_date, price_mode, paused)
+            SELECT a.id, a.family_id, #{p.anchorDate}, #{p.anchorNotional}, #{p.settledAnchor},
+                #{p.coveredTrades}, #{p.appliedNet}, #{p.valuationDate}, #{p.priceMode}, #{p.paused}
+            FROM account a WHERE a.family_id=#{familyId} AND a.id=#{p.accountId} AND a.type='FUTURES'
+                  AND a.archived_at IS NULL
+            ON DUPLICATE KEY UPDATE anchor_date=VALUES(anchor_date), anchor_notional=VALUES(anchor_notional),
+                settled_anchor=VALUES(settled_anchor), covered_trades=VALUES(covered_trades),
+                applied_net=VALUES(applied_net), valuation_date=VALUES(valuation_date),
+                price_mode=VALUES(price_mode), paused=VALUES(paused)
+            """)
+    int saveProgress(@Param("familyId") long familyId, @Param("p") EquityProgress progress);
+
+    @Update("UPDATE futures_equity_progress SET paused=TRUE WHERE family_id=#{familyId} AND account_id=#{accountId}")
+    int pauseProgress(@Param("familyId") long familyId, @Param("accountId") long accountId);
 
     @Select("SELECT account_id, revision, book_json FROM futures_roll_book WHERE family_id=#{familyId} AND account_id=#{accountId}")
     Optional<BookRow> find(@Param("familyId") long familyId, @Param("accountId") long accountId);

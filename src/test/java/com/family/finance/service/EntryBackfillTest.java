@@ -58,7 +58,8 @@ class EntryBackfillTest {
                 mock(CashFlowCategoryMapper.class), mock(StockHoldingService.class),
                 mock(com.family.finance.service.stock.AccountValuationService.class),
                 mock(com.family.finance.service.expense.ExpenseCategoryService.class),
-                mock(com.family.finance.repository.PrincipalAdjustmentMapper.class));
+                mock(com.family.finance.repository.PrincipalAdjustmentMapper.class),
+                mock(com.family.finance.repository.FuturesRollMapper.class));
         Period p = Period.builder().id(PID).familyId(FAM).status(PeriodStatus.OPEN)
                 .periodStart(START).periodEnd(LocalDate.of(2026, 8, 31)).build();
         when(periodMapper.findById(anyLong(), eq(PID))).thenReturn(Optional.of(p));

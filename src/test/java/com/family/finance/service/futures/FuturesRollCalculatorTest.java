@@ -44,7 +44,7 @@ class FuturesRollCalculatorTest {
         var result = calculate(group, days, NEXT, Mode.SETTLEMENT);
         assertThat(result.positions()).singleElement().satisfies(p -> {
             assertThat(p.lots()).isEqualTo(1);
-            assertThat(p.referenceMargin()).isEqualByComparingTo("240000");
+            assertThat(p.referenceMargin()).isEqualByComparingTo("241632.65");
         });
         assertThat(result.from(START).knownNet()).isEqualByComparingTo("14970");
         assertThat(rollStatus(group)).isEqualTo(new RollStatus(1, 2));

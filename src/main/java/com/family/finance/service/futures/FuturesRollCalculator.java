@@ -51,15 +51,17 @@ public final class FuturesRollCalculator {
     private static final class Lot {
         private int count;
         private Point anchor;
-        private final BigDecimal marginPerLot;
+        private final BigDecimal marginPerLotPoint;
         private final LocalDate baselineDay;
+        private final LocalDate openedOn;
 
         private Lot(Trade trade, Point anchor) {
             count = trade.lots();
             this.anchor = anchor;
+            openedOn = trade.date();
             baselineDay = trade.kind() == Kind.BASELINE ? trade.date() : null;
-            marginPerLot = trade.referenceMargin() == null ? null
-                    : trade.referenceMargin().divide(BigDecimal.valueOf(count), MathContext.DECIMAL128);
+            marginPerLotPoint = trade.referenceMargin() == null ? null
+                    : trade.referenceMargin().divide(trade.price().multiply(BigDecimal.valueOf(count)), MathContext.DECIMAL128);
         }
     }
 
@@ -122,10 +124,13 @@ public final class FuturesRollCalculator {
             int count = lots.stream().mapToInt(lot -> lot.count).sum();
             if (count == 0) continue;
             Point mark = mark(group.product(), market.get(end), entry.getKey(), mode, false);
-            BigDecimal price = mark == null ? null : mark.price;
+            BigDecimal price = mark != null ? mark.price
+                    : lots.stream().allMatch(lot -> end.equals(lot.openedOn))
+                        ? lots.getLast().anchor.price : null;
             BigDecimal exposure = price == null ? null : price.multiply(weight(count, group.product().multiplier));
-            BigDecimal margin = lots.stream().anyMatch(lot -> lot.marginPerLot == null) ? null : lots.stream()
-                    .map(lot -> lot.marginPerLot.multiply(BigDecimal.valueOf(lot.count))).reduce(ZERO, BigDecimal::add);
+            BigDecimal margin = price == null || lots.stream().anyMatch(lot -> lot.marginPerLotPoint == null) ? null : lots.stream()
+                    .map(lot -> lot.marginPerLotPoint.multiply(BigDecimal.valueOf(lot.count)).multiply(price))
+                    .reduce(ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_EVEN);
             positions.add(new Position(entry.getKey(), count, price, exposure, margin));
         }
         return new Result(days, List.copyOf(positions));
