@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.family.finance.domain.account.Account;
 import com.family.finance.domain.account.AccountType;
+import com.family.finance.domain.period.Period;
 import com.family.finance.repository.AccountMapper;
 import com.family.finance.repository.FuturesRollMapper;
 import com.family.finance.repository.PeriodMapper;
@@ -16,6 +17,7 @@ import com.family.finance.repository.TransferMapper;
 import com.family.finance.service.EntryService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,9 +34,74 @@ class FuturesRollServiceTest {
     private final AccountMapper accounts = mock(AccountMapper.class);
     private final FuturesRollMapper books = mock(FuturesRollMapper.class);
     private final EntryService entry = mock(EntryService.class);
+    private final PeriodMapper periods = mock(PeriodMapper.class);
+    private final FuturesEquityService equity = mock(FuturesEquityService.class);
     private final FuturesRollMarket market = spy(new FuturesRollMarket(books, json));
     private final FuturesRollService service = new FuturesRollService(accounts, books, mock(TransferMapper.class),
-            mock(PeriodMapper.class), mock(SnapshotMapper.class), entry, market, json, mock(FuturesEquityService.class));
+            periods, mock(SnapshotMapper.class), entry, market, json, equity);
+
+    @Test
+    void confirmingHoldingsDoesNotGuessAnEquityStartingPoint() throws Exception {
+        var row = store(settlementBook().withCompleteCoverage(false).withBrokerDays(List.of()));
+        service.preferences(FAMILY, ACCOUNT, 0, true, false, null);
+        var view = service.view(FAMILY, ACCOUNT, Mode.SETTLEMENT);
+        assertThat(view.book().completeCoverage()).isTrue();
+        assertThat(view.valuationPending()).isTrue();
+        assertThat(view.canAdopt()).isFalse();
+        assertThat(row.get().revision()).isEqualTo(1);
+        verifyNoInteractions(entry);
+        verify(books, never()).saveProgress(anyLong(), any());
+    }
+
+    @Test
+    void missingSettlementQuoteBlocksAdoptionWithoutOverwritingBalance() throws Exception {
+        var book = settlementBook();
+        store(book);
+        var view = service.view(FAMILY, ACCOUNT, Mode.SETTLEMENT);
+        assertThat(view.canAdopt()).isFalse();
+        assertThat(view.adoptionProblem()).contains("缺结算价");
+        assertThatThrownBy(() -> service.adopt(FAMILY, 3L, ACCOUNT, 0, book.start()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(view.adoptionProblem());
+        verifyNoInteractions(entry, equity);
+        verify(books, never()).saveProgress(anyLong(), any());
+    }
+
+    @Test
+    void adoptionCreatesCheckpointAndAppliesAlreadyAvailableLaterQuote() throws Exception {
+        var book = settlementBook();
+        var row = store(book);
+        var broker = book.brokerDays().getFirst();
+        var date = broker.date();
+        var marketDay = new MarketDay(date, Map.of("IC9912",
+                new Quote("IC9912", null, new BigDecimal("5000"), null, null, null)), Map.of());
+        doReturn(Map.of(date, marketDay)).when(market).load(date, date);
+        doReturn(Map.of(date, marketDay)).when(market).load(date, FuturesRollMarket.today());
+        when(books.saveProgress(eq(FAMILY), any())).thenReturn(1);
+
+        assertThat(service.view(FAMILY, ACCOUNT, Mode.SETTLEMENT).canAdopt()).isTrue();
+        service.adopt(FAMILY, 3L, ACCOUNT, 0, date);
+
+        verify(entry).submitBalance(eq(FAMILY), eq(3L), eq(11L), eq(ACCOUNT), eq(broker.equity()), anyList(), anyList(), anyString());
+        var progress = org.mockito.ArgumentCaptor.forClass(FuturesRollMapper.EquityProgress.class);
+        verify(books).saveProgress(eq(FAMILY), progress.capture());
+        assertThat(progress.getValue().anchorNotional()).isEqualByComparingTo("1000000");
+        assertThat(progress.getValue().appliedNet()).isZero();
+        verify(equity).apply(eq(FAMILY), any(Period.class), any(Account.class), eq(book), eq(progress.getValue()), eq(3L));
+        assertThat(json.readValue(row.get().bookJson(), Book.class).adoptedPeriods()).containsEntry(date, 11L);
+    }
+
+    private Book settlementBook() {
+        LocalDate today = FuturesRollMarket.today();
+        var period = Period.builder().id(11L).periodStart(today.minusDays(5)).periodEnd(today.plusDays(5)).build();
+        when(periods.findBalancePeriod(FAMILY)).thenReturn(Optional.of(period));
+        when(periods.lockBalancePeriod(FAMILY)).thenReturn(Optional.of(period));
+        LocalDate date = today.minusDays(1);
+        var opening = new Trade("opening", Kind.OPEN, "IC9912", date, 1,
+                new BigDecimal("4900"), BigDecimal.ZERO, null, null);
+        return Book.empty().withStart(date).withCompleteCoverage(true)
+                .withGroups(List.of(new Group("group", Product.IC, Cycle.MONTH, List.of(opening), null)))
+                .withBrokerDays(List.of(new BrokerDay(date, new BigDecimal("123456"), null, null, null, true, null)));
+    }
 
     @Test
     void firstHoldingCanUseHistoricalContractWithoutCachedQuotes() throws Exception {

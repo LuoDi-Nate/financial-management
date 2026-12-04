@@ -139,7 +139,10 @@ public class FuturesRollController {
                         form.deadline, form.date, form.lots, form.targetLots, sessions(form.sessions));
                 case "broker" -> service.broker(family, id, form.revision, new BrokerDay(form.date, form.amount,
                         form.margin, form.available, form.orderMargin, form.whole, form.missingNetFunding));
-                case "adopt" -> service.adopt(family, me.getMemberId(), id, form.revision, form.date);
+                case "adopt" -> {
+                    service.adopt(family, me.getMemberId(), id, form.revision, form.date);
+                    message = "已根据券商结算单更新账户余额";
+                }
                 case "preferences" -> service.preferences(family, id, form.revision, form.whole, form.paused, form.amount);
                 case "refresh" -> {
                     service.view(family, id, Mode.SETTLEMENT);

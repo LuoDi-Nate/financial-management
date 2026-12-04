@@ -53,13 +53,14 @@ public class FuturesRollService {
     public record GroupView(Group group, List<Position> positions, Profit daily, Profit monthly, Profit all,
                             RollStatus rollStatus, String reminder, List<Quote> candidates) {}
     public record Funding(long id, LocalDate date, BigDecimal amount, boolean dated, boolean opening) {}
+    private record Adoption(BigDecimal anchorNotional, String problem) {}
     public record View(Account account, Book book, long revision, Period period, BigDecimal balance,
                        List<Account> sources, List<Funding> funding, List<GroupView> groups,
                        LocalDate date, LocalDate marketDate, Mode mode, Profit daily, Profit monthly, Profit all,
                        BrokerDay broker, BigDecimal estimate, BigDecimal difference, BigDecimal notional,
                        BigDecimal margin, BigDecimal available, BigDecimal leverage, boolean brokerFundsCurrent,
                        boolean fundDatesComplete, boolean canAdopt, boolean stale, String risk,
-                       EquityProgress valuation, boolean valuationPending) {
+                       EquityProgress valuation, boolean valuationPending, String adoptionProblem) {
         public BigDecimal fundsUsed() {
             if (!brokerFundsCurrent || broker.margin() == null || broker.equity().signum() <= 0) return null;
             BigDecimal occupied = broker.orderMargin() == null ? broker.margin() : broker.margin().add(broker.orderMargin());
@@ -129,14 +130,18 @@ public class FuturesRollService {
                 && equity.signum() > 0 && (brokerCurrent || fundDatesComplete && all.complete())
                 && (brokerCurrent || progress != null && !progress.paused())
                 ? notional.divide(equity, 2, RoundingMode.HALF_UP) : null;
-        boolean adopt = broker != null && broker.wholeAccount() && contains(period, broker.date()) && !broker.date().isBefore(latestFund)
-                && (!book.adoptedPeriods().containsKey(broker.date())
-                    || eligible(account) && (progress == null || progress.paused()));
+        boolean pending = eligible(account) && !book.groups().isEmpty() && (progress == null || progress.paused());
+        boolean needsAdoption = broker != null && (!book.adoptedPeriods().containsKey(broker.date()) || pending);
+        Adoption adoption = needsAdoption
+                ? checkAdoption(account, book, period, broker, funding,
+                    broker.date().isBefore(first) ? null : history.get(broker.date()), today)
+                : new Adoption(null, null);
+        boolean adopt = needsAdoption && adoption.problem() == null;
         var sources = accounts.findAllByFamily(family).stream().filter(a -> a.getId() != accountId && supports(a)).toList();
         return new View(account, book, stored == null ? 0 : stored.revision(), period, balance, sources, funding,
                 groups, date, marketDate, mode, daily, monthly, all, broker, estimate, difference, notional, margin,
                 available, leverage, brokerCurrent, fundDatesComplete, adopt, stale, risk(book, equity, available, stale),
-                progress, eligible(account) && !book.groups().isEmpty() && (progress == null || progress.paused()));
+                progress, pending, adoption.problem());
     }
 
     private GroupView groupView(Book book, Group group, Map<LocalDate, MarketDay> history,
@@ -413,32 +418,48 @@ public class FuturesRollService {
             var progress = books.progress(family, id).orElse(null);
             if (book.adoptedPeriods().containsKey(date)
                     && (!eligible(account) || progress != null && !progress.paused())) return book;
-            BrokerDay broker = book.brokerDays().stream().filter(s -> s.wholeAccount() && s.date().equals(date))
-                    .findFirst().orElseThrow(() -> new IllegalArgumentException("请选择覆盖全账户的券商结算单"));
-            if (book.brokerDays().stream().anyMatch(day -> day.date().isAfter(date))) throw stale();
-            if (transfers.findCommittedForAccount(family, id).stream().map(t -> funding(book, t, id))
-                    .anyMatch(f -> f.date().isAfter(date) || !f.dated() && f.date().equals(date))) {
-                throw new IllegalArgumentException("结算单之后已有出入金，请采用更新的结算权益");
-            }
-            if (broker.missingNetFunding() != null && broker.missingNetFunding().signum() != 0) {
-                throw new IllegalArgumentException("请先在通用账户补记资金，再核对结算单");
-            }
+            BrokerDay broker = book.brokerDays().stream().max(Comparator.comparing(BrokerDay::date))
+                    .filter(day -> day.date().equals(date)).orElseThrow(FuturesRollService::stale);
             Period period = locked;
-            if (!contains(period, date)) throw new IllegalArgumentException("仅可将进行期内的结算权益填入本期余额");
-            var anchor = eligible(account) && book.completeCoverage()
-                    ? FuturesEquityCalculator.settledNotional(book, market.load(date, date).get(date), date)
-                    : Optional.<BigDecimal>empty();
+            var funding = transfers.findCommittedForAccount(family, id).stream().map(t -> funding(book, t, id)).toList();
+            var marketDay = eligible(account) ? market.load(date, date).get(date) : null;
+            Adoption adoption = checkAdoption(account, book, period, broker, funding, marketDay, FuturesRollMarket.today());
+            if (adoption.problem() != null) throw new IllegalArgumentException(adoption.problem());
             entry.submitBalance(family, member, period.getId(), id, broker.equity(), List.of(), List.of(), "采用期货券商结算权益 " + date);
-            if (anchor.isPresent()) {
-                books.saveProgress(family, new EquityProgress(id, date, anchor.get(), true,
-                        FuturesEquityCalculator.coveredTrades(book, date, true), ZERO, date, "SETTLEMENT", false));
-            } else if (eligible(account)) {
-                books.pauseProgress(family, id);
+            if (adoption.anchorNotional() != null) {
+                var start = new EquityProgress(id, date, adoption.anchorNotional(), true,
+                        FuturesEquityCalculator.coveredTrades(book, date, true), ZERO, date, "SETTLEMENT", false);
+                if (books.saveProgress(family, start) < 1) throw stale();
+                equityService.apply(family, period, account, book, start, member);
             }
             var adopted = new HashMap<>(book.adoptedPeriods());
             adopted.put(date, period.getId());
             return book.withAdoptedPeriods(adopted);
         });
+    }
+
+    private static Adoption checkAdoption(Account account, Book book, Period period, BrokerDay broker,
+                                          List<Funding> funding, MarketDay marketDay, LocalDate today) {
+        LocalDate date = broker.date();
+        if (!contains(period, today) || !contains(period, date)) {
+            return new Adoption(null, "请填写当前账期内的券商结算单。");
+        }
+        if (!broker.wholeAccount()) {
+            return new Adoption(null, "请补录整个期货账户的结算单，并勾选「这份结算单包括整个账户」。");
+        }
+        if (funding.stream().anyMatch(f -> f.date().isAfter(date) || !f.dated() && f.date().equals(date))) {
+            return new Adoption(null, "这份结算单之后已有转账，或当天有转账的到账日待核对。请使用这些转账到账后的结算单。");
+        }
+        if (broker.missingNetFunding() != null && broker.missingNetFunding().signum() != 0) {
+            return new Adoption(null, "请先在填报页补记出入金，再更新结算单的核对记录。");
+        }
+        if (!eligible(account)) return new Adoption(null, null);
+        if (!book.completeCoverage()) {
+            return new Adoption(null, "请核对券商持仓，在「设置」里确认全部持仓都已录入。");
+        }
+        return FuturesEquityCalculator.settledNotional(book, marketDay, date)
+                .map(mark -> new Adoption(mark, null))
+                .orElseGet(() -> new Adoption(null, "这一天的持仓还缺结算价。请到「设置」补拉这一天的行情，再回来确认。"));
     }
 
     private static boolean eligible(Account account) {

@@ -293,6 +293,19 @@ module.exports = {
     await ui.visible('[data-flash-ok]', '已有余额的账户开通成功');
     await ui.assert(readBook(recorded).start === historical, '历史日期作为策略起算日');
     await ui.assert(db.num(sourceBalance) === alreadyRecorded, '开通保留已有余额');
+    await ui.click('[data-roll-valuation-pending] a', '从余额提示进入持仓设置');
+    await ui.click('[data-roll-settings] input[name=whole]', '确认全部持仓都已录入');
+    await ui.click('[data-roll-settings] button[value=preferences]', '保存持仓确认');
+    await ui.assert(db.num(sourceBalance) === alreadyRecorded, '持仓确认只更新持仓范围');
+    await ui.click('a:text-is("总览")', '返回总览查看下一步');
+    await ui.seesText('全部持仓已确认', '余额提示区分持仓确认和券商结算');
+    await ui.page.setViewportSize({ width: 1440, height: 900 });
+    if (process.env.FUTURES_SCREENSHOT_PENDING_DESKTOP) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT_PENDING_DESKTOP });
+    await ui.page.setViewportSize({ width: 390, height: 844 });
+    await ui.assert(await ui.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '手机余额提示没有横向溢出');
+    if (process.env.FUTURES_SCREENSHOT_PENDING) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT_PENDING });
+    await ui.click('a:text-is("去填写结算单")', '从总览直接打开结算单');
+    await ui.visible('[data-roll-broker] input[name=amount]', '缺结算单时自动展开填写表单');
 
     // Simulate a book created before legacy opening equity was retired.
     const legacyStart = '2010-05-11';
@@ -309,6 +322,26 @@ module.exports = {
     await ui.assert(legacy.start === legacyStart && legacy.openingEquity === 500000 && legacy.groups.some(group =>
       group.trades.some(trade => trade.date === historical && trade.contract === 'IF1005')), '旧权益基准和历史成交分别保留');
     await ui.assert(db.num(sql) === 704000, '补录保留通用账户余额');
+
+    // Prepare an existing book with a live holding but no automatic valuation checkpoint.
+    const live = { id: 'synthetic-live', product: 'IC', cycle: 'MONTH', trades: [
+      { id: 'synthetic-first', kind: 'OPEN', contract: ic, date, lots: 1, price: 6000, fee: 0 }
+    ] };
+    execFileSync('mysql', args, { input: `UPDATE futures_roll_book
+      SET book_json=JSON_SET(book_json, '$.groups', CAST('${JSON.stringify([live])}' AS JSON),
+          '$.completeCoverage', CAST('true' AS JSON))
+      WHERE family_id=1 AND account_id=7;
+      DELETE FROM futures_roll_market_day WHERE trade_date='${date}';` });
+    await ui.goto('/accounts/7/futures-roll?tab=records#reconcile');
+    await ui.visible('[data-roll-adoption-problem]', '已登记的结算单缺结算价时显示原因');
+    await ui.assert(await ui.page.locator('button[value=adopt]').count() === 0, '缺价时不显示采用按钮');
+    await ui.assert(db.num(sql) === 704000, '缺价时保留已记余额');
+    execFileSync('mysql', args, { input: `REPLACE INTO futures_roll_market_day(trade_date, market_json) VALUES ('${date}', '${quotes}')` });
+    await ui.page.reload({ waitUntil: 'networkidle' });
+    await ui.click('button[value=adopt]', '用已填写的结算单开启自动更新');
+    await ui.visible('[data-roll-adopted]', '采用后显示余额已更新');
+    await ui.assert(db.num('SELECT COUNT(*) FROM futures_equity_progress WHERE family_id=1 AND account_id=7 AND paused=0') === 1,
+      '同一次确认保存自动更新状态');
   },
   async cleanup() {
     if (baseline) {

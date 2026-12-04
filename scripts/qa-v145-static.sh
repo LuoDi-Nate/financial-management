@@ -16,5 +16,7 @@ rg -q 'current.net\(\).subtract\(progress.appliedNet\(\)\)' "$java/service/futur
 rg -q 'refreshFuturesBalances' "$java/service/stock/StockPriceScheduler.java"
 rg -q 'refreshFuturesBalances' "$java/service/stock/ValuationRefreshService.java"
 rg -q 'equity=\$\{v.balance\}' src/main/resources/templates/accounts/futures-roll.html
+rg -q 'checkAdoption\(account, book, period, broker' "$java/service/futures/FuturesRollService.java"
+rg -qF "tab='records')} + '#reconcile'" src/main/resources/templates/entry/index.html
 python3 scripts/family-isolation-audit.py
 echo 'PASS v1.45: ledger valuation, rollback, family scope, export and cleanup'
