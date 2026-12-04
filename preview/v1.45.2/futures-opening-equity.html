@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>期货账户余额 · 家庭账房</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <link rel="stylesheet" href="../v1.44/futures-roll.css">
+  <style>
+    .roll-wrap { max-width: 860px; }
+    .scenario { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 12px; }
+    .summary { padding: 20px; margin-top: 16px; border-block: 1px solid var(--rule); }
+    .total { font-variant-numeric: tabular-nums; }
+    .lines { margin-top: 12px; }
+    .lines dd, .lines dt { min-width: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .status { min-height: 42px; margin-top: 12px !important; }
+    .trade-form { max-width: 420px; padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--rule); }
+    .trade-form label { display: block; margin-top: 8px; }
+    .trade-form input { display: block; width: 100%; }
+    .positions { margin-top: 20px; }
+    @media (max-width: 480px) {
+      .summary { padding-inline: 4px; }
+      .scenario .field-input { max-width: 100%; }
+    }
+  </style>
+</head>
+<body class="roll-preview">
+  <header class="roll-top">
+    <div class="roll-wrap roll-row"><span class="roll-brand font-display">家庭账房 · 账户簿</span></div>
+  </header>
+  <main class="roll-wrap">
+    <h1>期货示例账户</h1>
+    <div class="scenario">
+      <label for="scenario" class="field-label">预览场景 · 合成数据</label>
+      <select id="scenario" class="field-input">
+        <option value="quoted">补录成交 · 已有行情</option>
+        <option value="missing">补录成交 · 暂无行情</option>
+        <option value="unknown">旧账户 · 余额待核对</option>
+      </select>
+    </div>
+    <section class="summary" aria-label="账户余额">
+      <p class="kpi-eyebrow">当前账户余额</p>
+      <p class="kpi-value total" id="balance" data-priv="amount">¥500,000.00</p>
+      <dl class="roll-lines lines">
+        <div><dt id="base-label">原有资金</dt><dd>¥500,000.00</dd></div>
+        <div><dt>已计入余额的浮动盈亏</dt><dd id="pnl">—</dd></div>
+      </dl>
+      <p class="roll-muted status" id="status" role="status"></p>
+      <div class="actions">
+        <button type="button" class="btn-ink" id="open" aria-controls="trade">补录开仓</button>
+        <button type="button" class="btn-paper" id="refresh" hidden>刷新行情</button>
+        <button type="button" class="btn-ink" id="confirm" hidden>确认原余额尚未计入这笔盈亏</button>
+      </div>
+      <form id="trade" class="trade-form" hidden>
+        <h2>登记开仓 · IC 一手</h2>
+        <label class="field-label">成交日期<input class="field-input" type="date" value="2026-11-25" max="2026-12-04" required></label>
+        <label class="field-label">成交价（点）<input id="cost" class="field-input field-input-num" type="number" value="5300" min="0.2" step="0.2" required></label>
+        <div class="actions">
+          <button type="submit" class="btn-ink">保存成交</button>
+          <button type="button" class="btn-ghost" id="cancel">取消</button>
+        </div>
+      </form>
+    </section>
+    <section class="positions" id="position" hidden aria-labelledby="position-title">
+      <h2 id="position-title">中证 500 股指期货 · IC 一手</h2>
+      <dl class="roll-lines lines">
+        <div><dt>成交价</dt><dd id="trade-price"></dd></div>
+        <div><dt>最新价格</dt><dd id="mark"></dd></div>
+        <div><dt>每点价值</dt><dd>¥200.00</dd></div>
+      </dl>
+    </section>
+  </main>
+  <script>
+    const view = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
+    const amount = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' });
+    const points = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1 });
+    const startingBalance = 500000;
+    const latestPrice = 5700;
+    let cost = null;
+    let hasQuote = true;
+    let confirmed = true;
+
+    function render() {
+      const recorded = cost !== null;
+      const valued = recorded && hasQuote && confirmed;
+      const profit = valued ? (latestPrice - cost) * 200 : 0;
+      view.balance.textContent = amount.format(startingBalance + profit);
+      view.pnl.textContent = valued ? (profit > 0 ? '+' : '') + amount.format(profit) : '—';
+      view['base-label'].textContent = confirmed ? '原有资金' : '已记余额';
+      view.open.hidden = recorded;
+      view.confirm.hidden = !recorded || confirmed;
+      view.refresh.hidden = !recorded;
+      view.position.hidden = !recorded;
+      view['trade-price'].textContent = recorded ? points.format(cost) + ' 点' : '';
+      view.mark.textContent = hasQuote ? points.format(latestPrice) + ' 点' : '待行情';
+      if (!recorded) view.status.textContent = '暂无持仓';
+      else if (!confirmed) view.status.textContent = '请核对已记余额。若它尚未包含这笔开仓的盈亏，可以确认后更新。';
+      else if (!hasQuote) view.status.textContent = '成交已保存。暂无合约报价，浮动盈亏将在拿到行情后计入余额。';
+      else view.status.textContent = '余额已更新 · 12 月 4 日结算价';
+    }
+
+    view.scenario.addEventListener('change', () => {
+      cost = view.scenario.value === 'unknown' ? 5300 : null;
+      confirmed = view.scenario.value !== 'unknown';
+      hasQuote = view.scenario.value !== 'missing';
+      view.trade.reset();
+      view.trade.hidden = true;
+      render();
+    });
+    view.open.addEventListener('click', () => {
+      view.trade.hidden = false;
+      view.cost.focus();
+    });
+    view.cancel.addEventListener('click', () => {
+      view.trade.hidden = true;
+      view.open.focus();
+    });
+    view.trade.addEventListener('submit', event => {
+      event.preventDefault();
+      cost = view.cost.valueAsNumber;
+      view.trade.hidden = true;
+      render();
+      view.refresh.focus();
+    });
+    view.refresh.addEventListener('click', () => {
+      hasQuote = true;
+      render();
+    });
+    view.confirm.addEventListener('click', () => {
+      confirmed = true;
+      render();
+      view.refresh.focus();
+    });
+    render();
+  </script>
+</body>
+</html>
