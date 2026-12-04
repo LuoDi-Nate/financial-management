@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.1](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.1) · 期货余额更新与结算核对**
+期货总览会提示余额待更新的原因，并提供填写券商结算单的入口。结算价齐全时，一次确认即可对齐余额并开启自动更新。
+
 **[v1.45.0](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.0) · 期货账户统一余额**
 滚贴水、账户簿、填报和仪表盘共用当前账户余额。刷新行情按差额入账，旧账户可核对全账户结算单后接续自动估值。
-
-**[v1.44.3](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.44.3) · 持仓截图导入失败恢复**
-识别失败后可保留原图补传、重试或放弃。确认失败时保留比对草稿，可返回上传区更换截图。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 

@@ -2,10 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.1] · 期货余额更新提示与结算核对
+## [v1.45.1] · 2026-12-04 · 期货余额更新提示与结算核对
 
 - 期货总览会提示如何确认持仓、填写券商结算单或补齐缺失的结算价。
 - 采用券商结算单前检查自动更新条件。条件满足后，同一次确认写入账户权益和估值起点，并应用已有的后续行情。
+- 已从 `e534a407` 发布。生产数据库已备份，健康和登录检查通过。本版无数据库迁移。Docker 的 `v1.45.1` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/47283715749) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.1)。
 
 ## [v1.45.0] · 2026-12-03 · 期货账户统一余额
 
