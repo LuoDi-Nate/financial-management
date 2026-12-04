@@ -144,6 +144,10 @@ public class FuturesRollController {
                     message = "已根据券商结算单更新账户余额";
                 }
                 case "preferences" -> service.preferences(family, id, form.revision, form.whole, form.paused, form.amount);
+                case "confirmOpeningBalance" -> {
+                    service.confirmOpeningBalance(family, me.getMemberId(), id, form.revision, form.amount);
+                    message = "已确认原有资金，余额会随合约行情更新";
+                }
                 case "refresh" -> {
                     service.view(family, id, Mode.SETTLEMENT);
                     int count = market.refresh(form.date, form.deadline);

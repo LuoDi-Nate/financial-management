@@ -62,7 +62,8 @@ class FuturesRollServiceTest {
         assertThat(view.adoptionProblem()).contains("缺结算价");
         assertThatThrownBy(() -> service.adopt(FAMILY, 3L, ACCOUNT, 0, book.start()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(view.adoptionProblem());
-        verifyNoInteractions(entry, equity);
+        verifyNoInteractions(entry);
+        verify(equity, never()).apply(anyLong(), any(), any(), any(), any(), any());
         verify(books, never()).saveProgress(anyLong(), any());
     }
 

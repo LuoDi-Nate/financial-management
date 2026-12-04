@@ -27,7 +27,7 @@
         <div class="font-display text-3xl md:text-4xl tnum break-words" data-priv="amount"
              th:with="equity=${v.balance}"
              th:text="${equity == null ? '—' : '¥' + #numbers.formatDecimal(equity, 1, 'COMMA', 2, 'POINT')}"></div>
-        <div th:if="${!v.valuationPending and v.valuation != null and v.valuation.valuationDate != null}" class="text-xs text-ink-subtle mt-1"
+        <div th:if="${!v.valuationPending and !v.valuationWaitingForQuote and v.valuation != null and v.valuation.valuationDate != null}" class="text-xs text-ink-subtle mt-1"
              th:text="${'已记估值 ' + v.valuation.valuationDate + ' · ' + (v.valuation.priceMode == 'SETTLEMENT' ? '结算价' : (v.valuation.priceMode == 'CLOSE' ? '收盘估算' : '成交价'))}"></div>
       </div>
       <div>
@@ -39,14 +39,26 @@
         </form>
       </div>
     </div>
+    <p th:if="${v.valuationWaitingForQuote}" class="text-sm text-ink-soft mb-4" data-roll-waiting-quote>成交已保存，浮动盈亏将在取得合约报价后计入余额。</p>
     <div th:if="${v.valuationPending}" class="border-b border-rule pb-4 mb-4" data-roll-valuation-pending>
       <p class="text-sm font-medium">余额尚未随行情更新</p>
-      <p class="text-sm text-ink-soft mt-1" th:if="${!v.book.completeCoverage}">请先在设置里确认全部持仓都已录入，再用券商结算单对齐余额。</p>
-      <p class="text-sm text-ink-soft mt-1" th:if="${v.book.completeCoverage and v.broker == null}">全部持仓已确认。请填写最近一份券商日结算单上的账户权益，确认后余额就会随行情更新。</p>
-      <p class="text-sm text-ink-soft mt-1" th:if="${v.book.completeCoverage and v.broker != null}" th:text="${v.adoptionProblem == null ? '结算单已登记。确认采用这份结算单后，余额就会随行情更新。' : v.adoptionProblem}"></p>
-      <a th:unless="${v.book.completeCoverage}" th:href="@{${path}(tab='settings')}" class="brass-link text-sm">去确认持仓</a>
-      <a th:if="${v.book.completeCoverage}" th:href="@{${path}(tab='records')} + '#reconcile'" class="brass-link text-sm"
-         th:text="${v.broker == null ? '去填写结算单' : '查看结算单'}"></a>
+      <div th:if="${!v.book.completeCoverage}">
+        <p class="text-sm text-ink-soft mt-1">请先确认这个账户的持仓是否都已录入。</p>
+        <a th:href="@{${path}(tab='settings')}" class="brass-link text-sm">去确认持仓</a>
+      </div>
+      <p class="text-sm text-ink-soft mt-1" th:if="${v.canRefreshOpeningBalance}">全部持仓已确认。点击「刷新行情」即可按已有报价更新余额。</p>
+      <form th:if="${v.canConfirmOpeningBalance}" th:action="@{${path}}" method="post" class="mt-2" data-roll-confirm-opening>
+        <input type="hidden" name="revision" th:value="${v.revision}">
+        <input type="hidden" name="amount" th:value="${v.balance}">
+        <p class="text-sm text-ink-soft mb-2">若上方余额尚未包含已录成交的盈亏，可以确认后按行情更新。若已含盈亏，请用结算单核对。</p>
+        <button type="submit" class="btn-paper text-xs" name="action" value="confirmOpeningBalance">确认原余额未计入这笔盈亏</button>
+      </form>
+      <div th:if="${v.book.completeCoverage and !v.canRefreshOpeningBalance}">
+        <p class="text-sm text-ink-soft mt-1" th:if="${!v.canConfirmOpeningBalance}"
+           th:text="${v.adoptionProblem != null ? v.adoptionProblem : '请使用券商日结算单上的账户权益对齐余额。'}"></p>
+        <a th:href="@{${path}(tab='records')} + '#reconcile'" class="brass-link text-sm"
+           th:text="${v.broker == null ? '去填写结算单' : '查看结算单'}"></a>
+      </div>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
       <div th:replace="~{accounts/_futures-roll :: metric(${v.brokerFundsCurrent ? '保证金占用' : '保证金参考'}, ${v.margin})}"></div>
@@ -272,8 +284,7 @@
           <input type="hidden" name="revision" th:value="${v.revision}">
           <div>
             <label class="inline-flex gap-2"><input type="checkbox" name="whole" value="true" th:checked="${v.book.completeCoverage}">我已录入这个期货账户的全部持仓</label>
-            <p th:if="${v.valuationPending}" class="text-sm text-ink-soft mt-1">保存持仓确认后，再到「记录与核对」用券商结算单对齐余额。</p>
-            <a th:if="${v.valuationPending and v.book.completeCoverage}" th:href="@{${path}(tab='records')} + '#reconcile'" class="brass-link text-sm">去核对余额</a>
+            <a th:if="${v.valuationPending and v.book.completeCoverage}" th:href="@{${path}(tab='overview')}" class="brass-link text-sm">查看余额更新状态</a>
           </div>
           <label><span class="field-label">低可用资金提醒阈值（元）</span><input class="field-input field-input-num" name="amount" type="number" min="0" step="0.01" data-priv="amount" th:value="${v.book.lowFunds}"></label>
           <label class="inline-flex gap-2"><input type="checkbox" name="paused" value="true" th:checked="${v.book.remindersPaused}">暂停换月提醒</label>

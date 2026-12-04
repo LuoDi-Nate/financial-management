@@ -17,6 +17,7 @@ import com.family.finance.repository.PeriodMapper;
 import com.family.finance.repository.SnapshotMapper;
 import com.family.finance.repository.TransferMapper;
 import com.family.finance.service.EntryService;
+import com.family.finance.service.futures.FuturesEquityService.OpeningBasis;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,7 +61,8 @@ public class FuturesRollService {
                        BrokerDay broker, BigDecimal estimate, BigDecimal difference, BigDecimal notional,
                        BigDecimal margin, BigDecimal available, BigDecimal leverage, boolean brokerFundsCurrent,
                        boolean fundDatesComplete, boolean canAdopt, boolean stale, String risk,
-                       EquityProgress valuation, boolean valuationPending, String adoptionProblem) {
+                       EquityProgress valuation, boolean valuationPending, String adoptionProblem,
+                       boolean valuationWaitingForQuote, boolean canRefreshOpeningBalance, boolean canConfirmOpeningBalance) {
         public BigDecimal fundsUsed() {
             if (!brokerFundsCurrent || broker.margin() == null || broker.equity().signum() <= 0) return null;
             BigDecimal occupied = broker.orderMargin() == null ? broker.margin() : broker.margin().add(broker.orderMargin());
@@ -131,6 +133,10 @@ public class FuturesRollService {
                 && (brokerCurrent || progress != null && !progress.paused())
                 ? notional.divide(equity, 2, RoundingMode.HALF_UP) : null;
         boolean pending = eligible(account) && !book.groups().isEmpty() && (progress == null || progress.paused());
+        OpeningBasis basis = pending && progress == null
+                ? equityService.openingBasis(family, period, accountId, book, balance) : OpeningBasis.INELIGIBLE;
+        boolean waitingForQuote = progress != null && !progress.paused()
+                && (progress.valuationDate() == null || "TRADE".equals(progress.priceMode()));
         boolean needsAdoption = broker != null && (!book.adoptedPeriods().containsKey(broker.date()) || pending);
         Adoption adoption = needsAdoption
                 ? checkAdoption(account, book, period, broker, funding,
@@ -141,7 +147,8 @@ public class FuturesRollService {
         return new View(account, book, stored == null ? 0 : stored.revision(), period, balance, sources, funding,
                 groups, date, marketDate, mode, daily, monthly, all, broker, estimate, difference, notional, margin,
                 available, leverage, brokerCurrent, fundDatesComplete, adopt, stale, risk(book, equity, available, stale),
-                progress, pending, adoption.problem());
+                progress, pending, adoption.problem(), waitingForQuote, basis == OpeningBasis.FUNDED,
+                basis == OpeningBasis.CONFIRM_BALANCE);
     }
 
     private GroupView groupView(Book book, Group group, Map<LocalDate, MarketDay> history,
@@ -275,16 +282,11 @@ public class FuturesRollService {
             if (groups.size() >= 100) throw new IllegalArgumentException("已到仓位组数上限");
             groups.add(new Group(UUID.randomUUID().toString(), product, cycle, List.of(opening), null));
             Book next = book.withGroups(groups);
-            if (unified && contains(period, opening.date())) {
-                var progress = books.progress(family, id).orElse(null);
-                if (progress == null && book.start() == null && book.groups().isEmpty()
-                        && book.openingEquity() == null && opening.date().equals(FuturesRollMarket.today())) {
-                    progress = new EquityProgress(id, opening.date(), ZERO, false,
-                            FuturesEquityCalculator.coveredTrades(next, opening.date(), false), ZERO, null, null, false);
-                    books.saveProgress(family, progress);
+            if (unified) {
+                if (book.groups().isEmpty() && book.openingEquity() == null && book.adoptedPeriods().isEmpty()) {
                     next = next.withCompleteCoverage(true);
                 }
-                if (progress != null) equityService.apply(family, period, account, next, progress, null);
+                equityService.update(family, period, account, next, null);
             }
             return next;
         });
@@ -353,8 +355,7 @@ public class FuturesRollService {
         edit(family, id, revision, book -> {
             Book next = change.apply(book);
             if (period != null && eligible(account)) {
-                books.progress(family, id).ifPresent(progress ->
-                        equityService.apply(family, period, account, next, progress, null));
+                equityService.update(family, period, account, next, null);
             }
             return next;
         });
@@ -407,6 +408,16 @@ public class FuturesRollService {
         edit(family, id, revision, book -> {
             if (!coverage) books.pauseProgress(family, id);
             return book.withCompleteCoverage(coverage).withRemindersPaused(pause).withLowFunds(threshold);
+        });
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void confirmOpeningBalance(long family, long member, long id, long revision, BigDecimal savedBalance) {
+        Period period = periods.lockBalancePeriod(family).orElse(null);
+        Account account = lock(family, id);
+        edit(family, id, revision, book -> {
+            equityService.confirmOpeningBalance(family, period, account, book, member, savedBalance);
+            return book;
         });
     }
 

@@ -30,10 +30,13 @@ public interface FuturesRollMapper {
     List<EquityProgress> allProgress(@Param("familyId") long familyId);
 
     @Select("""
-            SELECT e.account_id FROM futures_equity_progress e JOIN account a
-            ON a.id=e.account_id AND a.family_id=e.family_id
-            WHERE e.family_id=#{familyId} AND e.paused=FALSE AND a.type='FUTURES' AND a.archived_at IS NULL
-            ORDER BY e.account_id
+            SELECT b.account_id FROM futures_roll_book b
+            JOIN account a ON a.id=b.account_id AND a.family_id=b.family_id
+            LEFT JOIN futures_equity_progress e ON e.account_id=b.account_id AND e.family_id=b.family_id
+            WHERE b.family_id=#{familyId} AND a.type='FUTURES' AND a.archived_at IS NULL
+              AND (e.paused=FALSE OR (e.account_id IS NULL AND JSON_LENGTH(b.book_json, '$.groups') > 0
+                   AND JSON_EXTRACT(b.book_json, '$.completeCoverage') = TRUE))
+            ORDER BY b.account_id
             """)
     List<Long> activeEquityAccounts(@Param("familyId") long familyId);
 

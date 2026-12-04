@@ -293,12 +293,7 @@ module.exports = {
     await ui.visible('[data-flash-ok]', '已有余额的账户开通成功');
     await ui.assert(readBook(recorded).start === historical, '历史日期作为策略起算日');
     await ui.assert(db.num(sourceBalance) === alreadyRecorded, '开通保留已有余额');
-    await ui.click('[data-roll-valuation-pending] a', '从余额提示进入持仓设置');
-    await ui.click('[data-roll-settings] input[name=whole]', '确认全部持仓都已录入');
-    await ui.click('[data-roll-settings] button[value=preferences]', '保存持仓确认');
-    await ui.assert(db.num(sourceBalance) === alreadyRecorded, '持仓确认只更新持仓范围');
-    await ui.click('a:text-is("总览")', '返回总览查看下一步');
-    await ui.seesText('全部持仓已确认', '余额提示区分持仓确认和券商结算');
+    await ui.visible('[data-roll-confirm-opening]', '已有余额来源不明时可确认，原余额仍保留');
     await ui.page.setViewportSize({ width: 1440, height: 900 });
     if (process.env.FUTURES_SCREENSHOT_PENDING_DESKTOP) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT_PENDING_DESKTOP });
     await ui.page.setViewportSize({ width: 390, height: 844 });
@@ -342,6 +337,60 @@ module.exports = {
     await ui.visible('[data-roll-adopted]', '采用后显示余额已更新');
     await ui.assert(db.num('SELECT COUNT(*) FROM futures_equity_progress WHERE family_id=1 AND account_id=7 AND paused=0') === 1,
       '同一次确认保存自动更新状态');
+
+    const backdated = new Date(Date.parse(date + 'T00:00:00Z') - 7 * 86400000).toISOString().slice(0, 10);
+    const openQuote = JSON.stringify({ date: backdated, contracts, indices: {} });
+    const latestQuote = JSON.stringify({ date, contracts: { ...contracts, [ic]: { ...contracts[ic], settlement: 5852 } },
+      indices: {} });
+    execFileSync('mysql', args, { input: `REPLACE INTO futures_roll_market_day(trade_date, market_json)
+      VALUES ('${backdated}', '${openQuote}'), ('${date}', '${latestQuote}');` });
+    await ui.goto('/accounts/new');
+    await ui.fillByName('displayName', '合成期货补录', wizard);
+    await ui.pickLsel('type', 'FUTURES', wizard);
+    await ui.click(`${wizard} button.btn-ink`, '建立补录开仓回归账户');
+    const delayed = db.num("SELECT id FROM account WHERE family_id=1 AND display_name='合成期货补录'");
+    const delayedBalance = balance.replace(`s.account_id=${account} `, `s.account_id=${delayed} `);
+    execFileSync('mysql', args, { input: `UPDATE period_snapshot SET end_balance=900000
+      WHERE period_id=${period} AND account_id=${source};` });
+    await ui.goto(`/entry?account=${source}&period=${period}`);
+    if (!await details.getAttribute('open').then(value => value !== null)) await details.locator('summary').click();
+    await ui.pickSearchable('toAccountId', String(delayed), transferForm);
+    await ui.fillByName('amount', 700000, transferForm);
+    const fundingResult = ui.page.waitForResponse(r => new URL(r.url()).pathname === `/entry/${source}/transfer`);
+    await ui.click(`${transferForm} button`, '给补录账户转入合成资金');
+    await ui.assert((await fundingResult).ok() && db.num(delayedBalance) === 700000, '开仓前通用余额为原资金');
+    await ui.goto(`/accounts/${delayed}/futures-roll?tab=open`);
+    await ui.fillByName('date', backdated, open);
+    await ui.pickLsel('product', 'IC', open);
+    await ui.pickLsel('contract', ic, open);
+    await ui.fillByName('price', 5430, open);
+    await ui.fillByName('fee', 0, open);
+    await ui.click(`${open} button[value=open]`, '补录七天前的一手 IC 实际成交');
+    await ui.visible('[data-flash-ok]', '补录成功并返回总览');
+    await ui.seesText('784,400.00', '总览余额即时包含补录开仓的浮盈');
+    await ui.assert(db.num(delayedBalance) === 784400, '通用余额已增加 84400');
+    await ui.assert(db.num(`SELECT COUNT(*) FROM stock_valuation_event WHERE family_id=1
+      AND account_id=${delayed} AND source_tag='SYNC_FUTURES' AND delta=84400`) === 1, '只入账一次估值增量');
+    await ui.goto(`/entry?account=${delayed}&period=${period}`);
+    const balanceInput = ui.page.locator(`#entry-row-${delayed} input[name=newBalance]`);
+    await ui.assert(Number(await balanceInput.inputValue()) === 784400, '填报读取同一个余额');
+    await ui.goto('/accounts?type=FUTURES');
+    const accountCard = ui.page.locator('.paper-card:visible').filter({ has: ui.page.locator(
+      `[data-futures-roll-link][href="/accounts/${delayed}/futures-roll"]`) });
+    await ui.assert(await accountCard.getByText('¥784,400', { exact: true }).isVisible(), '账户簿读取同一个余额');
+    await ui.goto('/dashboard?range=3M&currency=CNY');
+    const finalRefresh = waitForRefresh();
+    await ui.click(dashboardRefresh, '从仪表盘重复刷新补录持仓');
+    await ui.assert((await finalRefresh).ok() && db.num(delayedBalance) === 784400, '手动刷新不重复计入这笔浮盈');
+
+    // Recreate the earlier version's state: stored position, no booked profit or estimate.
+    execFileSync('mysql', args, { input: `DELETE FROM futures_equity_progress WHERE family_id=1 AND account_id=${delayed};
+      DELETE FROM stock_valuation_event WHERE family_id=1 AND account_id=${delayed};
+      UPDATE period_snapshot SET end_balance=700000, source_tag='MANUAL' WHERE period_id=${period} AND account_id=${delayed};` });
+    await ui.goto('/dashboard?range=3M&currency=CNY');
+    const recoveryRefresh = waitForRefresh();
+    await ui.click(dashboardRefresh, '从仪表盘补算已保存但遗漏估值的成交');
+    await ui.assert((await recoveryRefresh).ok() && db.num(delayedBalance) === 784400, '全家刷新会补算存量账户的浮盈');
   },
   async cleanup() {
     if (baseline) {
