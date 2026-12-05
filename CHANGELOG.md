@@ -2,6 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## [未发布] · AI 诊断金额校验
+
+- 修复六位金额被误判为产品代码的问题，覆盖金额标签、货币标记与空格、货币单位及常见基金代码前缀。产品名称与代码校验仍然生效（#46）。
+
 ## [v1.45.1] · 2026-12-04 · 期货余额更新提示与结算核对
 
 - 期货总览会提示如何确认持仓、填写券商结算单或补齐缺失的结算价。

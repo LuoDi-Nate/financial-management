@@ -12,6 +12,7 @@ for script in deploy/deploy.sh deploy/_deploy-macos.sh docker/clean-dev-data.sh;
   bash -n "$script"
 done
 rg -q 'lockBalancePeriod' "$java/service/futures/FuturesEquityService.java"
+rg -qF 'isLabeledNumber(trimmed, matcher.start(), matcher.end())' "$java/service/checkup/llm/OutputValidator.java"
 rg -q 'current.net\(\).subtract\(progress.appliedNet\(\)\)' "$java/service/futures/FuturesEquityService.java"
 rg -q 'refreshFuturesBalances' "$java/service/stock/StockPriceScheduler.java"
 rg -q 'refreshFuturesBalances' "$java/service/stock/ValuationRefreshService.java"

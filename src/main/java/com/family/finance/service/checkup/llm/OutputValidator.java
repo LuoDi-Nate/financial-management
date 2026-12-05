@@ -62,15 +62,20 @@ public final class OutputValidator {
             "择时", "波段操作", "高抛低吸"
     );
 
-    /** 具体产品名 / 股票代码 — 这是合规底线
-     *  v0.4.9:6 位数字判断收紧 · 前面不能是 ¥/$/HK$/数字/小数点 · 后面不能是元/万/千/亿/年/月/日/天/.
-     *  否则 ¥120526(金额)/ 2026 年(日期)被当 A 股代码误杀 */
+    /** Product names and six-digit codes share the existing account whitelist. */
     private static final Pattern PRODUCT_NAME_PATTERN = Pattern.compile(
             "余额宝|余利宝|微信零钱通|招商银行某|工商银行某|平安某|建设银行某|农业银行某|"
             + "茅台|宁德时代|腾讯|阿里|美团|京东|"
-            + "510\\d{3}|512\\d{3}|513\\d{3}|159\\d{3}|" // ETF 代码常见前缀
-            + "(?<![¥$￥0-9.])\\b\\d{6}\\b(?![元万千亿年月日天.])" // 6 位数字 A 股代码 · 排除金额/日期
+            + "(?<![0-9])(?<![0-9]\\.)(?<number>[0-9]{6})(?![0-9]|\\.[0-9])"
     );
+    private static final String VALUE_SEPARATOR = "[\\h:*_：=+−-]*";
+    private static final Pattern CODE_PREFIX = Pattern.compile("(?:代码|证券编号|ticker)"
+            + VALUE_SEPARATOR + "\\z", Pattern.CASE_INSENSITIVE);
+    private static final Pattern AMOUNT_PREFIX = Pattern.compile(
+            "(?:[¥￥$€£]|\\b(?:CNY|RMB|USD|HKD)\\b|(?:资产|负债|余额|现金|本金|金额|合计|市值|净值|收入|支出|收益|还款|贷款)"
+            + "\\h*(?:为|约为|约)?)" + VALUE_SEPARATOR + "\\z", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NUMBER_UNIT = Pattern.compile(
+            "\\A[\\h*_]*(?:[万千亿]?元|[万千亿年月日天](?!\\p{IsHan})|[%％]|人民币|美元|港元|欧元)");
 
     private OutputValidator() {}
 
@@ -126,6 +131,9 @@ public final class OutputValidator {
         var matcher = PRODUCT_NAME_PATTERN.matcher(trimmed);
         while (matcher.find()) {
             String hit = matcher.group();
+            if (matcher.group("number") != null && isLabeledNumber(trimmed, matcher.start(), matcher.end())) {
+                continue;
+            }
             boolean isUserAccount = accountWhitelist != null && accountWhitelist.stream()
                 .anyMatch(name -> name != null && name.contains(hit));
             if (!isUserAccount) {
@@ -160,6 +168,13 @@ public final class OutputValidator {
         }
 
         return Result.accept();
+    }
+
+    private static boolean isLabeledNumber(String text, int start, int end) {
+        String before = text.substring(Math.max(0, start - 48), start);
+        if (CODE_PREFIX.matcher(before).find()) return false;
+        return AMOUNT_PREFIX.matcher(before).find()
+                || NUMBER_UNIT.matcher(text.substring(end)).lookingAt();
     }
 
     /**
