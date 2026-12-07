@@ -128,7 +128,7 @@ class OutputValidatorTest {
 
     @Test
     void rejectsAStockCode() {
-        // 600519 是茅台的代码,纯 6 位数字必拦
+        // 没有金额语境的六位代码仍需拦截。
         String bad = VALID_DIAGNOSE.replace("跟踪基准的指数型仓位", "可以考虑 600519 这只标的");
         var r = OutputValidator.check(bad, NO_NAMES);
         assertThat(r.accepted()).isFalse();
@@ -218,6 +218,26 @@ class OutputValidatorTest {
                 "建议每年¥120526 转入指数型仓位");
         var r = OutputValidator.check(text, NO_NAMES);
         assertThat(r.accepted()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"总负债：123456", "本金为 **654321**", "现金 ¥ 234567", "USD -345678",
+            "现有 ¥510300", "金额￥512345.50", "已入账 513456 元", "现有 159123万元",
+            "存量 5103000 元", "另存 123,456 元"})
+    void acceptsRecognizableAmountsIncludingEtfPrefixes(String amount) {
+        String text = VALID_DIAGNOSE + "\n" + amount;
+        assertThat(OutputValidator.check(text, NO_NAMES).accepted()).isTrue();
+        assertThat(OutputValidator.checkInsight(text, NO_NAMES).accepted()).isTrue();
+        assertThat(OutputValidator.checkGoalMonthlyReport(text, NO_NAMES).accepted()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"基金代码：510300", "参考 510300.SH", "参考ETF510300", "考虑 510300。", "510300日均份额",
+            "已记余额 ¥ 123456，建议参考基金代码 **510300**"})
+    void stillRejectsActualCodesBesideValidAmounts(String recommendation) {
+        var result = OutputValidator.check(VALID_DIAGNOSE + "\n" + recommendation, NO_NAMES);
+        assertThat(result.accepted()).isFalse();
+        assertThat(result.reason()).contains("\"510300\"");
     }
 
     @Test
