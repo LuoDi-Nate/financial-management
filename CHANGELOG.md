@@ -2,10 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.2] · 补录滚贴水成交后更新余额
+## [v1.45.2] · 2026-12-07 · 补录滚贴水成交后更新余额
 
 - 录入较早的开仓成交时，原余额与账户净转账一致的期货账户会按合约报价更新余额。此前漏算的成交可以通过刷新行情补算。
 - 保留余额来源不明的旧账户金额，用户可以在总览确认已记余额尚未包含成交盈亏。缺报价时也会显示待更新的原因。
+- 已从 `418fc3d0` 发布。生产数据库已备份，健康和登录检查通过。本版无需数据库迁移。Docker 的 `v1.45.2` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/47742258667) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.2)。
 
 ## [v1.45.1] · 2026-12-04 · 期货余额更新提示与结算核对
 

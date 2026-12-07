@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.2](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.2) · 补录滚贴水成交后更新期货余额**
+补录开仓后，原余额可由净转账核对且合约报价齐备时，系统会将盈亏计入账户余额。已有未估值的成交可通过刷新行情补算。
+
 **[v1.45.1](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.1) · 期货余额更新与结算核对**
 期货总览会提示余额待更新的原因，并提供填写券商结算单的入口。结算价齐全时，一次确认即可对齐余额并开启自动更新。
-
-**[v1.45.0](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.0) · 期货账户统一余额**
-滚贴水、账户簿、填报和仪表盘共用当前账户余额。刷新行情按差额入账，旧账户可核对全账户结算单后接续自动估值。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
