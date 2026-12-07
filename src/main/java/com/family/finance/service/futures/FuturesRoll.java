@@ -66,10 +66,12 @@ public final class FuturesRoll {
     public record BrokerDay(LocalDate date, BigDecimal equity, BigDecimal margin, BigDecimal available,
                             BigDecimal orderMargin, boolean wholeAccount, BigDecimal missingNetFunding) {}
 
+    public record Setup(Product product, Cycle cycle, BigDecimal settlement, String contract) {}
+
     @With
     public record Book(LocalDate start, BigDecimal openingEquity, Long openingTransferId, boolean completeCoverage,
                        boolean remindersPaused, BigDecimal lowFunds, List<Group> groups, List<BrokerDay> brokerDays,
-                       Map<LocalDate, Long> adoptedPeriods, Map<Long, LocalDate> fundingDates) {
+                       Map<LocalDate, Long> adoptedPeriods, Map<Long, LocalDate> fundingDates, Setup setup) {
         public Book {
             groups = List.copyOf(groups);
             brokerDays = List.copyOf(brokerDays);
@@ -78,8 +80,10 @@ public final class FuturesRoll {
         }
 
         public static Book empty() {
-            return new Book(null, null, null, false, false, null, List.of(), List.of(), Map.of(), Map.of());
+            return new Book(null, null, null, false, false, null, List.of(), List.of(), Map.of(), Map.of(), null);
         }
+
+        public boolean started() { return start != null || setup != null; }
     }
 
     public record Quote(String contract, BigDecimal close, BigDecimal settlement, BigDecimal previousSettlement,

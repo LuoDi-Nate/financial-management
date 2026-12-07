@@ -41,6 +41,46 @@ class FuturesRollServiceTest {
             periods, mock(SnapshotMapper.class), entry, market, json, equity);
 
     @Test
+    void threeFieldSetupWorksWithoutQuotesAndDoesNotCreateTrades() throws Exception {
+        var saved = store(null);
+        service.saveSetup(FAMILY, ACCOUNT, 0, Product.IC, Cycle.QUARTER, new BigDecimal("5300"));
+        var first = service.view(FAMILY, ACCOUNT, Mode.SETTLEMENT);
+        var configuration = first.book().setup();
+        assertThat(first.book().started()).isTrue();
+        assertThat(first.book().start()).isNull();
+        assertThat(first.book().groups()).isEmpty();
+        assertThat(first.setupView().profitPerLot()).isNull();
+        assertThat(Product.IC.accepts(configuration.contract())).isTrue();
+
+        var today = FuturesRollMarket.today();
+        var quote = new Quote(configuration.contract(), null, new BigDecimal("5700"), null, 1L, 1L);
+        doReturn(Map.of(today, new MarketDay(today, Map.of(configuration.contract(), quote), Map.of())))
+                .when(market).load(today.minusDays(7), today);
+        assertThat(service.view(FAMILY, ACCOUNT, Mode.SETTLEMENT).setupView().profitPerLot()).isEqualByComparingTo("80000");
+        assertThat(saved.get().revision()).isEqualTo(1);
+        verifyNoInteractions(entry, equity);
+    }
+
+    @Test
+    void configurationUsesRecordedContractAndEditsKeepHistoricalBook() throws Exception {
+        var book = settlementBook();
+        var saved = store(book);
+        service.saveSetup(FAMILY, ACCOUNT, 0, Product.IC, Cycle.MONTH, new BigDecimal("5000"));
+        var first = json.readValue(saved.get().bookJson(), Book.class);
+        assertThat(first.setup().contract()).isEqualTo("IC9912");
+        assertThat(first.withSetup(null)).isEqualTo(book);
+        assertThatThrownBy(() -> service.saveSetup(FAMILY, ACCOUNT, 0, Product.IC, Cycle.MONTH, BigDecimal.ONE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.saveSetup(FAMILY, ACCOUNT, 1, Product.IC, Cycle.MONTH, BigDecimal.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        service.saveSetup(FAMILY, ACCOUNT, 1, Product.IC, Cycle.MONTH, new BigDecimal("5100"));
+        var edited = json.readValue(saved.get().bookJson(), Book.class);
+        assertThat(edited.setup()).isEqualTo(new Setup(Product.IC, Cycle.MONTH, new BigDecimal("5100"), "IC9912"));
+        assertThat(edited.withSetup(null)).isEqualTo(book);
+        verifyNoInteractions(entry, equity);
+    }
+
+    @Test
     void confirmingHoldingsDoesNotGuessAnEquityStartingPoint() throws Exception {
         var row = store(settlementBook().withCompleteCoverage(false).withBrokerDays(List.of()));
         service.preferences(FAMILY, ACCOUNT, 0, true, false, null);

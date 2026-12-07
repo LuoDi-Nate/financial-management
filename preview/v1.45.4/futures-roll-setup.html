@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>滚贴水配置 · 家庭账房</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <style>
+    [hidden] { display: none !important; }
+    .setup-wrap { width: min(100%, 760px); margin: 0 auto; padding: 0 24px; }
+    .setup-header { padding: 13px 0; border-bottom: 1px solid var(--rule); }
+    main { padding-block: 40px; }
+    h1 { margin: 8px 0 24px; font-size: 29px; letter-spacing: 0; }
+    .account { margin: 0; color: var(--ink-soft); font-size: 13px; }
+    .fields { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 16px; border-top: 1px solid var(--rule); padding-top: 20px; }
+    .fields label { min-width: 0; }
+    .fields .field-input { width: 100%; margin-top: 5px; min-height: 44px; padding-inline: 8px; }
+    .quote { color: var(--ink-soft); font-size: 13px; margin: 12px 0 0; }
+    .actions { margin-top: 20px; }
+    .snapshot { border-block: 1px solid var(--rule); margin: 0; }
+    .snapshot > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px 0; }
+    .snapshot > div + div { border-top: 1px solid var(--rule); }
+    dt, dd { margin: 0; overflow-wrap: anywhere; }
+    dt { color: var(--ink-soft); }
+    dd { text-align: right; font-variant-numeric: tabular-nums; }
+    @media (max-width: 560px) {
+      .setup-wrap { padding-inline: 16px; }
+      main { padding-block: 26px; }
+      .fields { grid-template-columns: minmax(0, 1fr); }
+      .actions .btn-ink, .actions .btn-paper { min-height: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="setup-header">
+    <div class="setup-wrap font-display">家庭账房</div>
+  </header>
+  <div class="setup-wrap">
+    <main>
+      <p class="account">期货示例账户</p>
+      <form id="setup">
+        <h1 class="font-display" id="setup-title">开启滚贴水</h1>
+        <div class="fields">
+          <label>
+            <span class="field-label">标的</span>
+            <select class="field-input" name="product" required>
+              <option value="IC">IC · 中证 500</option>
+              <option value="IF">IF · 沪深 300</option>
+              <option value="IM">IM · 中证 1000</option>
+            </select>
+          </label>
+          <label>
+            <span class="field-label">目标周期</span>
+            <select class="field-input" name="cycle" required>
+              <option>隔月滚</option>
+              <option>隔季滚</option>
+              <option>自选</option>
+            </select>
+          </label>
+          <label>
+            <span class="field-label">结算价（点）</span>
+            <input class="field-input field-input-num" name="price" type="number" inputmode="decimal" min="0.0001" step="0.0001" required aria-describedby="quote-status">
+          </label>
+        </div>
+        <p class="quote" id="quote-status"></p>
+        <div class="actions"><button class="btn-ink" type="submit">保存配置</button></div>
+      </form>
+      <section id="overview" aria-labelledby="overview-title" hidden>
+        <h1 class="font-display" id="overview-title" tabindex="-1">滚贴水总览</h1>
+        <dl class="snapshot">
+          <div><dt>标的</dt><dd id="saved-product"></dd></div>
+          <div><dt>目标周期</dt><dd id="saved-cycle"></dd></div>
+          <div><dt>起始结算价</dt><dd id="saved-price"></dd></div>
+          <div><dt id="contract-label">跟踪合约</dt><dd id="saved-contract"></dd></div>
+          <div><dt>最新结算价</dt><dd id="saved-quote"></dd></div>
+          <div><dt>每手参考盈亏</dt><dd id="saved-result"></dd></div>
+        </dl>
+        <div class="actions"><button class="btn-paper" id="edit" type="button">修改配置</button></div>
+      </section>
+    </main>
+  </div>
+  <script>
+    const market = {
+      IC: { label: 'IC · 中证 500', contract: 'IC2703', quote: 5700, multiplier: 200 },
+      IF: { label: 'IF · 沪深 300', contract: 'IF2703', quote: 4150, multiplier: 300 },
+      IM: { label: 'IM · 中证 1000', contract: 'IM2703', quote: 6340, multiplier: 200 }
+    };
+    const scenario = new URLSearchParams(location.search).get('scenario');
+    const setup = document.querySelector('#setup');
+    const overview = document.querySelector('#overview');
+    const { product, cycle, price } = setup.elements;
+    const points = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 4 });
+    const yuan = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', signDisplay: 'exceptZero' });
+    const quoteFor = instrument => scenario === 'missing' ? null : market[instrument].quote;
+
+    function prefill() {
+      const quote = quoteFor(product.value);
+      price.value = quote ?? '';
+      document.querySelector('#quote-status').textContent =
+        quote === null ? '暂无行情，可手填结算价。' : '已填入最新结算价，可修改。';
+    }
+
+    product.addEventListener('change', prefill);
+    setup.addEventListener('submit', event => {
+      event.preventDefault();
+      const selected = market[product.value];
+      const quote = quoteFor(product.value);
+      const hasHolding = scenario === 'held' && product.value === 'IC';
+      document.querySelector('#saved-product').textContent = selected.label;
+      document.querySelector('#saved-cycle').textContent = cycle.value;
+      document.querySelector('#saved-price').textContent = points.format(price.valueAsNumber) + ' 点';
+      document.querySelector('#contract-label').textContent = hasHolding ? '已有持仓' : '跟踪合约';
+      document.querySelector('#saved-contract').textContent = hasHolding
+        ? selected.contract + ' · 2 手'
+        : quote === null ? '等行情更新' : selected.contract;
+      document.querySelector('#saved-quote').textContent = quote === null ? '等行情更新' : points.format(quote) + ' 点';
+      document.querySelector('#saved-result').textContent = quote === null
+        ? '等行情更新' : yuan.format((quote - price.valueAsNumber) * selected.multiplier);
+      setup.hidden = true;
+      overview.hidden = false;
+      document.querySelector('#overview-title').focus();
+    });
+    document.querySelector('#edit').addEventListener('click', () => {
+      overview.hidden = true;
+      setup.hidden = false;
+      document.querySelector('#setup-title').textContent = '修改滚贴水配置';
+      product.focus();
+    });
+    prefill();
+  </script>
+</body>
+</html>

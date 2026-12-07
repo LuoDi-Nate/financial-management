@@ -10,8 +10,13 @@
     <a th:href="@{/accounts/{id}(id=${v.account.id})}" th:text="${v.account.displayName}"></a>
   </div>
   <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
-    <h1 class="font-display text-3xl text-ink" th:text="${tab == 'setup' ? '开启滚贴水' : v.account.displayName}">期货账户</h1>
-    <a th:if="${tab == 'overview'}" th:href="@{${path}(tab='open')}" class="btn-ink">开仓一个滚贴水</a>
+    <h1 class="font-display text-3xl text-ink"
+        th:text="${tab == 'setup' ? (v.book.setup == null ? '开启滚贴水' : '修改滚贴水配置') : v.account.displayName}">期货账户</h1>
+    <div th:if="${tab == 'overview'}" class="flex flex-wrap gap-2">
+      <a th:if="${simplifiedSetup}" th:href="@{${path}(tab='setup')}" class="btn-ink"
+         th:text="${v.book.setup == null ? '配置滚贴水' : '修改配置'}"></a>
+      <a th:href="@{${path}(tab='open')}" th:class="${simplifiedSetup ? 'btn-ghost' : 'btn-ink'}">开仓一个滚贴水</a>
+    </div>
   </div>
   <nav th:if="${tab != 'setup'}" class="flex flex-wrap items-center gap-2 border-b border-rule pb-3 mb-5" aria-label="滚贴水账本">
     <a th:each="item : ${ {'overview','records','settings'} }" class="pill" th:classappend="${tab == item ? 'pill-ink' : ''}"
@@ -40,7 +45,29 @@
       </div>
     </div>
     <p th:if="${v.valuationWaitingForQuote}" class="text-sm text-ink-soft mb-4" data-roll-waiting-quote>成交已保存，浮动盈亏将在取得合约报价后计入余额。</p>
-    <div th:if="${v.valuationPending}" class="border-b border-rule pb-4 mb-4" data-roll-valuation-pending>
+    <p th:if="${v.valuationPending}" class="text-sm text-ink-soft mb-4">余额尚未随行情更新</p>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div th:replace="~{accounts/_futures-roll :: metric(${v.brokerFundsCurrent ? '保证金占用' : '保证金参考'}, ${v.margin})}"></div>
+      <div th:replace="~{accounts/_futures-roll :: metric(${v.brokerFundsCurrent ? '券商可用资金' : (v.notional != null and v.notional.signum() == 0 ? '可用现金' : '参考可用现金')}, ${v.available})}"></div>
+      <div th:replace="~{accounts/_futures-roll :: metric('合约名义市值', ${v.notional})}"></div>
+      <div><div class="kpi-eyebrow" th:text="${v.book.completeCoverage ? '账户名义杠杆' : '已登记仓位杠杆'}"></div><div class="font-display text-lg tnum" data-priv="amount" th:text="${v.leverage == null ? '—' : v.leverage + ' 倍'}"></div></div>
+      <div><div class="kpi-eyebrow">资金风险</div><p class="text-sm mt-1" th:text="${v.risk}"></p></div>
+    </div>
+  </section>
+  <section th:if="${tab == 'overview' and v.book.setup != null}" class="border-b border-rule pb-5 mb-6" data-roll-setup-summary>
+    <h2 class="font-display text-xl mb-3">策略跟踪</h2>
+    <dl class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div><dt class="kpi-eyebrow">标的</dt><dd th:text="${v.book.setup.product.name() + ' · ' + v.book.setup.product.label}"></dd></div>
+      <div><dt class="kpi-eyebrow">目标周期</dt><dd th:text="${v.book.setup.cycle.label}"></dd></div>
+      <div><dt class="kpi-eyebrow">跟踪合约</dt><dd th:text="${v.book.setup.contract}"></dd></div>
+      <div><dt class="kpi-eyebrow">起始结算价（点）</dt><dd data-priv="amount" th:text="${v.book.setup.settlement.stripTrailingZeros().toPlainString()}"></dd></div>
+      <div><dt class="kpi-eyebrow">最新结算价（点）</dt><dd data-priv="amount" th:text="${v.setupView.latestSettlement == null ? '等行情更新' : v.setupView.latestSettlement.stripTrailingZeros().toPlainString()}"></dd></div>
+      <div><dt class="kpi-eyebrow">每手参考盈亏</dt><dd data-priv="amount"
+        th:text="${v.setupView.profitPerLot == null ? '—' : '¥' + #numbers.formatDecimal(v.setupView.profitPerLot, 1, 'COMMA', 2, 'POINT')}"></dd></div>
+    </dl>
+    <p class="text-xs text-ink-subtle mt-2" th:if="${v.setupView.quoteDate != null}" th:text="${'行情 ' + v.setupView.quoteDate}"></p>
+  </section>
+  <section th:if="${tab == 'records' and v.valuationPending}" class="max-w-3xl border-b border-rule pb-4 mb-4" data-roll-valuation-pending>
       <p class="text-sm font-medium">余额尚未随行情更新</p>
       <div th:if="${!v.book.completeCoverage}">
         <p class="text-sm text-ink-soft mt-1">请先确认这个账户的持仓是否都已录入。</p>
@@ -59,14 +86,6 @@
         <a th:href="@{${path}(tab='records')} + '#reconcile'" class="brass-link text-sm"
            th:text="${v.broker == null ? '去填写结算单' : '查看结算单'}"></a>
       </div>
-    </div>
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-      <div th:replace="~{accounts/_futures-roll :: metric(${v.brokerFundsCurrent ? '保证金占用' : '保证金参考'}, ${v.margin})}"></div>
-      <div th:replace="~{accounts/_futures-roll :: metric(${v.brokerFundsCurrent ? '券商可用资金' : (v.notional != null and v.notional.signum() == 0 ? '可用现金' : '参考可用现金')}, ${v.available})}"></div>
-      <div th:replace="~{accounts/_futures-roll :: metric('合约名义市值', ${v.notional})}"></div>
-      <div><div class="kpi-eyebrow" th:text="${v.book.completeCoverage ? '账户名义杠杆' : '已登记仓位杠杆'}"></div><div class="font-display text-lg tnum" data-priv="amount" th:text="${v.leverage == null ? '—' : v.leverage + ' 倍'}"></div></div>
-      <div><div class="kpi-eyebrow">资金风险</div><p class="text-sm mt-1" th:text="${v.risk}"></p></div>
-    </div>
   </section>
   <th:block>
     <section th:if="${tab == 'records'}" class="max-w-3xl border-t border-rule py-4" id="funding">
@@ -189,7 +208,34 @@
         <button class="btn-ink mt-3" name="action" value="close">保存平仓成交</button>
       </form>
     </section>
-    <section th:if="${tab == 'open' or tab == 'setup'}" class="max-w-3xl" id="open-roll">
+    <section th:if="${tab == 'setup' and simplifiedSetup}" class="max-w-3xl border-t border-rule pt-4" id="roll-setup">
+      <form th:action="@{${path}}" method="post" data-roll-setup>
+        <input type="hidden" name="revision" th:value="${v.revision}">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div><label class="field-label" for="roll-setup-product">标的</label>
+            <select id="roll-setup-product" class="field-input w-full" name="product" data-lsel required>
+              <option th:each="p : ${products}" th:value="${p.name()}" th:text="${p.name() + ' · ' + p.label}" th:selected="${p == setupDraft.product}"></option>
+            </select>
+          </div>
+          <div><label class="field-label" for="roll-setup-cycle">目标周期</label>
+            <select id="roll-setup-cycle" class="field-input w-full" name="cycle" data-lsel required>
+              <option th:each="c : ${cycles}" th:value="${c.name()}" th:text="${c.label}" th:selected="${c == setupDraft.cycle}"></option>
+            </select>
+          </div>
+          <label><span class="field-label">结算价（点）</span>
+            <input class="field-input field-input-num w-full" name="price" type="number" inputmode="decimal"
+                   min="0.0001" step="0.0001" th:value="${setupDraft.price}" required data-priv="amount">
+          </label>
+        </div>
+        <div hidden>
+          <span th:each="offer : ${setupOffers}" data-setup-offer
+                th:attr="data-product=${offer.product.name()},data-cycle=${offer.cycle.name()},data-settlement=${offer.settlement}"></span>
+        </div>
+        <button class="btn-ink mt-5" name="action" value="setup">保存配置</button>
+        <a th:if="${v.book.started()}" th:href="@{${path}}" class="btn-ghost mt-5">返回总览</a>
+      </form>
+    </section>
+    <section th:if="${tab == 'open' or (tab == 'setup' and !simplifiedSetup)}" class="max-w-3xl" id="open-roll">
         <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
           <h2 class="font-display text-xl" th:text="${tab == 'setup' ? '首笔持仓' : '开仓一个滚贴水'}"></h2>
           <a th:if="${tab == 'open'}" th:href="@{${path}}" class="btn-ghost">返回总览</a>
@@ -284,7 +330,7 @@
           <input type="hidden" name="revision" th:value="${v.revision}">
           <div>
             <label class="inline-flex gap-2"><input type="checkbox" name="whole" value="true" th:checked="${v.book.completeCoverage}">我已录入这个期货账户的全部持仓</label>
-            <a th:if="${v.valuationPending and v.book.completeCoverage}" th:href="@{${path}(tab='overview')}" class="brass-link text-sm">查看余额更新状态</a>
+            <a th:if="${v.valuationPending and v.book.completeCoverage}" th:href="@{${path}(tab='records')} + '#reconcile'" class="brass-link text-sm">查看余额更新状态</a>
           </div>
           <label><span class="field-label">低可用资金提醒阈值（元）</span><input class="field-input field-input-num" name="amount" type="number" min="0" step="0.01" data-priv="amount" th:value="${v.book.lowFunds}"></label>
           <label class="inline-flex gap-2"><input type="checkbox" name="paused" value="true" th:checked="${v.book.remindersPaused}">暂停换月提醒</label>

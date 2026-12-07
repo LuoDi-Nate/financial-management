@@ -51,7 +51,23 @@ module.exports = {
     await ui.assert(await ui.page.locator(futuresLink).innerText() === '开启滚贴水', '未开始时显示开启操作');
     await ui.page.setViewportSize({ width: 390, height: 844 });
     await ui.visible(futuresLink, '手机账户行可开启滚贴水');
-    await ui.click(futuresLink, '从手机账户行打开首笔持仓表单');
+    await ui.click(futuresLink, '从手机账户行打开滚贴水三项配置');
+    const setup = '[data-roll-setup]';
+    await ui.visible(setup, '专用期货账户默认打开简化配置');
+    const fields = await ui.page.locator(setup + ' select[name], ' + setup + ' input[name]:not([type=hidden])')
+      .evaluateAll(nodes => nodes.map(node => node.name));
+    await ui.assert(fields.join(',') === 'product,cycle,price', '配置仅包含标的、目标周期、结算价');
+    await ui.assert(await ui.page.locator(setup + ' input[name=price]').inputValue() === '', '无行情时结算价可手填');
+    await ui.pickLsel('product', 'IM', setup);
+    await ui.fillByName('price', 6000, setup);
+    await ui.click(setup + ' button[value=setup]', '一次保存三项配置');
+    await ui.visible('[data-roll-setup-summary]', '保存后直接打开策略总览');
+    await ui.seesText('等行情更新', '缺行情展示等待状态');
+    await ui.assert(await ui.page.locator('[data-roll-broker], [data-roll-adopt], [data-roll-valuation-pending]').count() === 0, '开通后无需确认券商结算单');
+    await ui.assert(JSON.parse(db.one('SELECT book_json FROM futures_roll_book WHERE account_id=' + account)).groups.length === 0,
+      '仅保存配置不创建真实持仓');
+    if (process.env.FUTURES_SCREENSHOT_SIMPLE) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT_SIMPLE, fullPage: true });
+    await ui.click('a:text-is("开仓一个滚贴水")', '独立打开真实持仓录入');
     await ui.assert(await ui.page.locator(fund).count() === 0, '开通不要求起算资金');
     await ui.seesText('暂无行情，按合约月份列出', '空缓存显示带来源提示的合约候选');
     await ui.pickLsel('product', 'IM', open);
@@ -286,6 +302,7 @@ module.exports = {
     const alreadyRecorded = db.num(sourceBalance);
     await ui.goto('/accounts?type=FUTURES');
     await ui.click(`[data-futures-roll-link][href="/accounts/${recorded}/futures-roll"]:visible`, '开启已有余额的账户');
+    await ui.goto('/accounts/' + recorded + '/futures-roll?tab=open');
     await fillHistoricalPosition();
     await ui.assert(await ui.page.locator(`${open} select[name=kind]`).count() === 0, '专用期货账户没有历史接入入口');
     await ui.fillByName('price', 3000, open);
@@ -293,13 +310,26 @@ module.exports = {
     await ui.visible('[data-flash-ok]', '已有余额的账户开通成功');
     await ui.assert(readBook(recorded).start === historical, '历史日期作为策略起算日');
     await ui.assert(db.num(sourceBalance) === alreadyRecorded, '开通保留已有余额');
+    await ui.assert(await ui.page.locator('[data-roll-confirm-opening], [data-roll-adopt]').count() === 0, '总览不强制核对余额');
+    await ui.click('a:text-is("配置滚贴水")', '已有持仓可直接配置策略');
+    await ui.assert(await ui.page.locator(setup + ' select[name=product]').inputValue() === 'IF', '标的沿用已有持仓');
+    await ui.fillByName('price', 3100, setup);
+    await ui.click(setup + ' button[value=setup]', '已有持仓无需再录合约和手数');
+    await ui.visible('[data-roll-setup-summary]', '已有持仓进入策略总览');
+    await ui.click('a:text-is("修改配置")', '进入同一个配置表单');
+    await ui.assert(await ui.page.locator(setup + ' input[name=price]').inputValue() === '3100', '重新进入会带回已填结算价');
+    await ui.fillByName('price', 3200, setup);
+    await ui.click(setup + ' button[value=setup]', '修改结算价');
+    await ui.assert(readBook(recorded).setup.contract === 'IF1005' && readBook(recorded).setup.settlement === 3200
+      && readBook(recorded).groups[0].trades[0].price === 3000 && db.num(sourceBalance) === alreadyRecorded, '更新策略后沿用原成交及余额');
+    await ui.click('a:text-is("记录与核对")', '从记录页打开可选核对');
     await ui.visible('[data-roll-confirm-opening]', '已有余额来源不明时可确认，原余额仍保留');
     await ui.page.setViewportSize({ width: 1440, height: 900 });
     if (process.env.FUTURES_SCREENSHOT_PENDING_DESKTOP) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT_PENDING_DESKTOP });
     await ui.page.setViewportSize({ width: 390, height: 844 });
     await ui.assert(await ui.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '手机余额提示没有横向溢出');
     if (process.env.FUTURES_SCREENSHOT_PENDING) await ui.page.screenshot({ path: process.env.FUTURES_SCREENSHOT_PENDING });
-    await ui.click('a:text-is("去填写结算单")', '从总览直接打开结算单');
+    await ui.click('a:text-is("去填写结算单")', '从记录页打开结算单');
     await ui.visible('[data-roll-broker] input[name=amount]', '缺结算单时自动展开填写表单');
 
     // Simulate a book created before legacy opening equity was retired.

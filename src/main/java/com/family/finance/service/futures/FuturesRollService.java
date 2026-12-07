@@ -54,6 +54,9 @@ public class FuturesRollService {
     public record GroupView(Group group, List<Position> positions, Profit daily, Profit monthly, Profit all,
                             RollStatus rollStatus, String reminder, List<Quote> candidates) {}
     public record Funding(long id, LocalDate date, BigDecimal amount, boolean dated, boolean opening) {}
+    public record SetupOffer(Product product, Cycle cycle, String contract, BigDecimal settlement) {}
+    public record SetupView(BigDecimal latestSettlement, LocalDate quoteDate, BigDecimal profitPerLot) {}
+    private record SetupQuote(LocalDate date, BigDecimal settlement) {}
     private record Adoption(BigDecimal anchorNotional, String problem) {}
     public record View(Account account, Book book, long revision, Period period, BigDecimal balance,
                        List<Account> sources, List<Funding> funding, List<GroupView> groups,
@@ -62,7 +65,8 @@ public class FuturesRollService {
                        BigDecimal margin, BigDecimal available, BigDecimal leverage, boolean brokerFundsCurrent,
                        boolean fundDatesComplete, boolean canAdopt, boolean stale, String risk,
                        EquityProgress valuation, boolean valuationPending, String adoptionProblem,
-                       boolean valuationWaitingForQuote, boolean canRefreshOpeningBalance, boolean canConfirmOpeningBalance) {
+                       boolean valuationWaitingForQuote, boolean canRefreshOpeningBalance, boolean canConfirmOpeningBalance,
+                       SetupView setupView) {
         public BigDecimal fundsUsed() {
             if (!brokerFundsCurrent || broker.margin() == null || broker.equity().signum() <= 0) return null;
             BigDecimal occupied = broker.orderMargin() == null ? broker.margin() : broker.margin().add(broker.orderMargin());
@@ -148,7 +152,69 @@ public class FuturesRollService {
                 groups, date, marketDate, mode, daily, monthly, all, broker, estimate, difference, notional, margin,
                 available, leverage, brokerCurrent, fundDatesComplete, adopt, stale, risk(book, equity, available, stale),
                 progress, pending, adoption.problem(), waitingForQuote, basis == OpeningBasis.FUNDED,
-                basis == OpeningBasis.CONFIRM_BALANCE);
+                basis == OpeningBasis.CONFIRM_BALANCE, setupView(book.setup(), history));
+    }
+
+    public List<SetupOffer> setupOffers(View view) {
+        LocalDate today = FuturesRollMarket.today();
+        var history = market.load(today.minusDays(7), today);
+        var offers = new ArrayList<SetupOffer>();
+        for (Product product : Product.values()) {
+            var positions = view.groups().stream().filter(group -> group.group().product() == product)
+                    .flatMap(group -> group.positions().stream()).toList();
+            for (Cycle cycle : Cycle.values()) offers.add(setupOffer(product, cycle, positions, history, today));
+        }
+        return List.copyOf(offers);
+    }
+
+    private static SetupOffer setupOffer(Product product, Cycle cycle, List<Position> positions,
+                                         Map<LocalDate, MarketDay> history, LocalDate today) {
+        String contract = positions.stream().map(Position::contract).min(String::compareTo).orElse(null);
+        if (contract == null) {
+            var choices = FuturesRollMarket.choices(product, today, history).contracts();
+            contract = choices.stream()
+                    .min(Comparator.comparing(choice -> cycle == Cycle.QUARTER
+                            && expiryReference(choice.code()).getMonthValue() % 3 != 0))
+                    .orElseThrow(() -> new IllegalArgumentException("暂无可跟踪的合约")).code();
+        }
+        var quote = latestSettlement(contract, history).orElse(null);
+        return new SetupOffer(product, cycle, contract, quote == null ? null : quote.settlement());
+    }
+
+    private static Optional<SetupQuote> latestSettlement(String contract, Map<LocalDate, MarketDay> history) {
+        LocalDate expiry = expiryReference(contract);
+        return history.entrySet().stream()
+                .filter(day -> !day.getKey().isAfter(expiry))
+                .filter(day -> day.getValue().contracts().containsKey(contract))
+                .map(day -> new SetupQuote(day.getKey(),
+                        day.getValue().contracts().get(contract).settlement()))
+                .filter(quote -> quote.settlement() != null && quote.settlement().signum() > 0)
+                .max(Comparator.comparing(SetupQuote::date));
+    }
+
+    private static SetupView setupView(Setup setup, Map<LocalDate, MarketDay> history) {
+        if (setup == null) return null;
+        return latestSettlement(setup.contract(), history).map(quote -> new SetupView(quote.settlement(), quote.date(),
+                quote.settlement().subtract(setup.settlement()).multiply(BigDecimal.valueOf(setup.product().multiplier))))
+                .orElse(new SetupView(null, null, null));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void saveSetup(long family, long id, long revision, Product product, Cycle cycle, BigDecimal settlement) {
+        if (!eligible(requireAccount(family, id))) throw new IllegalArgumentException("请选择期货账户");
+        if (product == null || cycle == null) throw new IllegalArgumentException("请选择标的及目标周期");
+        positive(settlement, "结算价");
+        edit(family, id, revision, true, book -> {
+            Setup previous = book.setup();
+            if (previous != null && previous.product() == product && previous.cycle() == cycle) {
+                return book.withSetup(new Setup(product, cycle, settlement, previous.contract()));
+            }
+            LocalDate today = FuturesRollMarket.today();
+            var held = book.groups().stream().filter(group -> group.product() == product)
+                    .flatMap(group -> calculate(group, Map.of(), today, Mode.SETTLEMENT).positions().stream()).toList();
+            var option = setupOffer(product, cycle, held, market.load(today.minusDays(7), today), today);
+            return book.withSetup(new Setup(product, cycle, settlement, option.contract()));
+        });
     }
 
     private GroupView groupView(Book book, Group group, Map<LocalDate, MarketDay> history,

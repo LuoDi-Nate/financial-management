@@ -19,6 +19,8 @@ rg -q 'refreshFuturesBalances' "$java/service/stock/ValuationRefreshService.java
 rg -q 'equityService.update\(family, period, account, next, null\)' "$java/service/futures/FuturesRollService.java"
 rg -q 'LEFT JOIN futures_equity_progress' "$java/repository/FuturesRollMapper.java"
 rg -q 'data-roll-confirm-opening' src/main/resources/templates/accounts/futures-roll.html
+rg -q 'data-roll-setup-summary' src/main/resources/templates/accounts/futures-roll.html
+rg -q 'saveSetup' "$java/service/futures/FuturesRollService.java"
 rg -q 'equity=\$\{v.balance\}' src/main/resources/templates/accounts/futures-roll.html
 rg -q 'checkAdoption\(account, book, period, broker' "$java/service/futures/FuturesRollService.java"
 rg -qF "tab='records')} + '#reconcile'" src/main/resources/templates/entry/index.html

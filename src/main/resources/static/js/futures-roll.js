@@ -1,5 +1,20 @@
 'use strict';
 
+document.querySelectorAll('[data-roll-setup]').forEach(form => {
+  const { product, cycle, price } = form.elements;
+  const offers = Array.from(form.querySelectorAll('[data-setup-offer]'));
+  const prices = new Map();
+  const selection = () => product.value + ':' + cycle.value;
+  prices.set(selection(), price.value);
+  price.addEventListener('input', () => prices.set(selection(), price.value));
+  const updatePrice = () => {
+    const offer = offers.find(option => option.dataset.product === product.value && option.dataset.cycle === cycle.value);
+    price.value = prices.get(selection()) ?? offer?.dataset.settlement ?? '';
+  };
+  product.addEventListener('change', updatePrice);
+  cycle.addEventListener('change', updatePrice);
+});
+
 document.querySelectorAll('[data-roll-open]').forEach(form => {
   const { product, date, kind, contract, price, fee, index } = form.elements;
   const status = form.querySelector('[data-open-quote]');

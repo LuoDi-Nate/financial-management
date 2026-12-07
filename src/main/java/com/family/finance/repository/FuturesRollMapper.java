@@ -85,7 +85,8 @@ public interface FuturesRollMapper {
 
     @Select("""
             SELECT account_id FROM futures_roll_book
-            WHERE family_id=#{familyId} AND JSON_UNQUOTE(JSON_EXTRACT(book_json, '$.start')) <> 'null'
+            WHERE family_id=#{familyId} AND (JSON_UNQUOTE(JSON_EXTRACT(book_json, '$.start')) <> 'null'
+              OR JSON_UNQUOTE(JSON_EXTRACT(book_json, '$.setup.product')) IS NOT NULL)
             """)
     List<Long> startedAccounts(@Param("familyId") long familyId);
 

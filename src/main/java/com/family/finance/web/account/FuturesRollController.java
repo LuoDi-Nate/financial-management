@@ -45,9 +45,12 @@ public class FuturesRollController {
                        @RequestParam(required = false) String group,
                        @RequestParam(required = false) String contract, Model model) {
         var view = service.view(me.getFamilyId(), id, mode);
-        String activeTab = view.book().start() == null ? "setup" : switch (tab) {
-            case "open", "records", "settings", "close" -> tab;
-            default -> "overview";
+        boolean simplifiedSetup = view.account().getType() == com.family.finance.domain.account.AccountType.FUTURES;
+        String activeTab = switch (tab) {
+            case "open" -> tab;
+            case "setup" -> simplifiedSetup || !view.book().started() ? tab : "overview";
+            case "records", "settings", "close" -> view.book().started() ? tab : "setup";
+            default -> view.book().started() ? "overview" : "setup";
         };
         if ("close".equals(activeTab)) {
             var position = view.groups().stream().filter(g -> g.group().id().equals(group))
@@ -65,7 +68,25 @@ public class FuturesRollController {
         model.addAttribute("today", FuturesRollMarket.today());
         model.addAttribute("scope", scope);
         model.addAttribute("tab", activeTab);
-        if ("open".equals(activeTab) || "setup".equals(activeTab)) {
+        model.addAttribute("simplifiedSetup", simplifiedSetup);
+        if ("setup".equals(activeTab) && simplifiedSetup) {
+            var offers = service.setupOffers(view);
+            Form draft = model.getAttribute("setupDraft") instanceof Form form ? form : null;
+            if (draft == null) {
+                draft = new Form();
+                var existing = view.book().setup();
+                var held = view.groups().stream().filter(candidate -> !candidate.positions().isEmpty()).findFirst().orElse(null);
+                Product product = existing != null ? existing.product() : held == null ? Product.IC : held.group().product();
+                Cycle cycle = existing != null ? existing.cycle() : held == null ? Cycle.MONTH : held.group().cycle();
+                draft.product = product;
+                draft.cycle = cycle;
+                draft.price = existing == null ? offers.stream()
+                        .filter(offer -> offer.product() == product && offer.cycle() == cycle)
+                        .findFirst().map(FuturesRollService.SetupOffer::settlement).orElse(null) : existing.settlement();
+            }
+            model.addAttribute("setupDraft", draft);
+            model.addAttribute("setupOffers", offers);
+        } else if ("open".equals(activeTab) || "setup".equals(activeTab)) {
             Form draft = model.getAttribute("openingDraft") instanceof Form form ? form : new Form();
             if (draft.product == null) draft.product = Product.IC;
             if (draft.kind == null || draft.kind.exits()) draft.kind = Kind.OPEN;
@@ -110,6 +131,7 @@ public class FuturesRollController {
             case "trade", "plan", "broker", "adopt", "deleteGroup" -> "records";
             case "preferences" -> "settings";
             case "refresh" -> form.revision == 0 ? "overview" : "settings";
+            case "setup" -> "setup";
             case "open" -> "open";
             case "close" -> "close";
             default -> "overview";
@@ -121,6 +143,11 @@ public class FuturesRollController {
                 case "enable" -> service.enable(family, id);
                 case "fund" -> service.fund(family, me.getMemberId(), id, form.revision, form.date,
                         form.amount, form.source, form.existing, form.outgoing);
+                case "setup" -> {
+                    service.saveSetup(family, id, form.revision, form.product, form.cycle, form.price);
+                    returnTab = "overview";
+                    message = "滚贴水配置已保存";
+                }
                 case "open" -> {
                     service.open(family, id, form.revision, form.product, form.cycle, form.trade());
                     returnTab = "overview";
@@ -161,6 +188,7 @@ public class FuturesRollController {
         } catch (IllegalArgumentException ex) {
             flash.addFlashAttribute("flashErr", ex.getMessage());
             if ("open".equals(returnTab)) flash.addFlashAttribute("openingDraft", form);
+            if ("setup".equals(returnTab)) flash.addFlashAttribute("setupDraft", form);
             if ("close".equals(returnTab)) {
                 flash.addAttribute("group", form.group);
                 flash.addAttribute("contract", code(form.contract));
