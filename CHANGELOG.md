@@ -2,9 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.3] · AI 诊断金额校验
+## [v1.45.3] · 2026-12-07 · AI 诊断金额校验
 
 - 修复六位金额被误判为产品代码的问题，覆盖金额标签、货币标记与空格、货币单位及常见基金代码前缀。产品名称与代码校验仍然生效（#46）。
+- 已从 `86e822b5` 发布。生产数据库已备份，健康和登录检查通过。本版无需数据库迁移。Docker 的 `v1.45.3` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/47769717395) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.3)。
 
 ## [v1.45.2] · 2026-12-07 · 补录滚贴水成交后更新余额
 
