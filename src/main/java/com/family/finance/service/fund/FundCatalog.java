@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * v1.30 · 场外基金的「找得到、分得清」(PRD FR-959 / FR-964 · tech-design/v1.30.md 选型六、七)。
@@ -26,6 +27,11 @@ public class FundCatalog {
 
     public static final int SEARCH_LIMIT = 20;
     public static final int QUERY_MAX_LEN = 20;
+    // The catalog puts the currency before or after the QDII and share-class suffixes.
+    private static final Pattern FOREIGN_SHARE_CLASS = Pattern.compile(
+            "(?:美元(?:现汇|现钞|汇|钞)?|港币|港元)(?:份额)?"
+                    + "[\\s)）]*(?:[(（]\\s*QDII\\s*[)）])?"
+                    + "[\\s()（）]*(?:[A-Z](?:类)?)?[\\s)）]*$", Pattern.CASE_INSENSITIVE);
 
     public enum Kind { NAV, MMF, UNSUPPORTED }
 
@@ -86,8 +92,8 @@ public class FundCatalog {
         if (type.startsWith("货币型-浮动净值")) {
             return new Classified(f, Kind.UNSUPPORTED, "浮动净值型货币基金暂不支持,可以先按手填市值记", false);
         }
-        if (name.contains("美元") || name.contains("港币") || name.contains("港元")) {
-            return new Classified(f, Kind.UNSUPPORTED, "暂不支持美元 / 港币份额,可以先按手填市值记", false);
+        if (FOREIGN_SHARE_CLASS.matcher(name).find()) {
+            return new Classified(f, Kind.UNSUPPORTED, "这只份额以美元或港币计价，暂不能按净值自动更新。可在「添加持仓」中选手填市值。", false);
         }
         if (type.startsWith("货币型")) return new Classified(f, Kind.MMF, null, false);
         boolean late = type.startsWith("QDII") || type.contains("海外") || name.contains("QDII")

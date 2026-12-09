@@ -2,6 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## [Unreleased]
+
+- 修复 007360、007204 等人民币份额的美元债基金被误拦的问题。按份额计价币种判断能否自动更新净值，美元和港币份额可手填市值（#47）。
+
 ## [v1.45.4] · 滚贴水三项配置
 
 - 专用期货账户开启滚贴水时填写标的、目标周期和结算价。有行情时自动预填结算价，保存后进入策略总览。

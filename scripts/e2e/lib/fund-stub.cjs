@@ -18,6 +18,9 @@ const CATALOG = [
   ['002943', 'GFDYZHH', '广发多因子混合', '混合型-灵活', 'GUANGFADUOYINZIHUNHE'],
   ['270042', 'GFNSDK100ETFLJRMBQDIIA', '广发纳斯达克100ETF联接人民币(QDII)A', '指数型-海外股票', 'GUANGFANASIDAKE'],
   ['000055', 'GFNSDK100ETFLJMYQDIIA', '广发纳斯达克100ETF联接美元(QDII)A', '指数型-海外股票', 'GUANGFANASIDAKE'],
+  ['007360', '', '易方达中短期美元债(QDII)A人民币', 'QDII-纯债', ''],
+  ['007204', '', '银华美元债精选债券(QDII)A', 'QDII-纯债', ''],
+  ['007362', '', '易方达中短期美元债(QDII)A美元现汇', 'QDII-纯债', ''],
   ['000198', 'THYEBHB', '天弘余额宝货币', '货币型-普通货币', 'TIANHONGYUEBAOHUOBI'],
   ['007708', 'ZYRFFDJZXHBA', '中银瑞福浮动净值型货币A', '货币型-浮动净值', 'ZHONGYINRUIFU'],
   ['005156', 'JSLHZCPZHHA', '嘉实领航资产配置混合A', 'FOF-稳健型', 'JIASHILINGHANG'],
@@ -35,6 +38,8 @@ function start() {
   const navs = {
     '002943': { date: addDays(today, -1), nav: '4.7800' },
     '270042': { date: addDays(today, -2), nav: '8.3418' },
+    '007360': { date: addDays(today, -2), nav: '1.2310' },
+    '007204': { date: addDays(today, -2), nav: '1.4250' },
     '005156': { date: addDays(today, -2), nav: '1.2028' },
   };
   const fails = {};                       // code → 'empty' | 'deny'

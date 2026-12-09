@@ -11413,7 +11413,9 @@ QA130_W=$(grep -n 'valuationService.refreshAllForFamily' <<<"$QA130_SCH" | head 
 
 # v130-NO-FOREIGN-SHARECLASS / v130-ENTRY-BY-TYPE / v130-CATALOG-PARITY
 { grep -q '分类_货基走结转_浮动净值货基与外币份额不支持' "$QA130_T/service/fund/FundCatalogTest.java" \
-  && grep -q '美元' "$QA130_J/service/fund/FundCatalog.java" && grep -q '货币型-浮动净值' "$QA130_J/service/fund/FundCatalog.java"; } \
+  && grep -q '分类_区分投资标的与份额币种' "$QA130_T/service/fund/FundCatalogTest.java" \
+  && grep -qF 'FOREIGN_SHARE_CLASS.matcher(name).find()' "$QA130_J/service/fund/FundCatalog.java" \
+  && grep -q '货币型-浮动净值' "$QA130_J/service/fund/FundCatalog.java"; } \
   && log_ok "v130-NO-FOREIGN-SHARECLASS(外币份额 / 浮动净值货基不被当人民币算)" \
   || log_bad "v130-NO-FOREIGN-SHARECLASS 外币份额可能按人民币估值" "see FundCatalog.classify"
 # 判据落在 AccountType.holdsOtcFunds(穷尽 switch,再加类型编译器逼着表态),不许在服务里写裸的类型清单
