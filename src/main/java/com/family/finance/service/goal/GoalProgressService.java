@@ -8,16 +8,12 @@ import com.family.finance.domain.goal.GoalMetric;
 import com.family.finance.domain.goal.GoalParams;
 import com.family.finance.domain.goal.GoalType;
 import com.family.finance.domain.goal.TimeMode;
-import com.family.finance.domain.period.Period;
-import com.family.finance.factview.FactSlice;
+import com.family.finance.domain.account.AccountType;
+import com.family.finance.factview.AccountPeriodFact;
 import com.family.finance.factview.FactViewService;
-import com.family.finance.factview.KpiSnapshot;
-import com.family.finance.repository.AccountMapper;
 import com.family.finance.repository.GoalAccountMapper;
-import com.family.finance.repository.PeriodMapper;
 import com.family.finance.repository.PeriodMemberCashflowMapper;
 import com.family.finance.repository.PeriodMemberCashflowMapper.FamilyPeriodAggregate;
-import com.family.finance.repository.SnapshotMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +22,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -45,9 +42,6 @@ public class GoalProgressService {
 
     private final GoalService goalService;
     private final FactViewService factViewService;
-    private final PeriodMapper periodMapper;
-    private final AccountMapper accountMapper;
-    private final SnapshotMapper snapshotMapper;
     private final PeriodMemberCashflowMapper memberCashflowMapper;
     private final GoalMetricEvaluator metricEvaluator;   // v0.16 · CUSTOM 指标求值
     private final GoalAccountMapper goalAccountMapper;   // v0.16 · 绑定账户
@@ -129,22 +123,15 @@ public class GoalProgressService {
     // ---------- PV 计算 ----------
 
     public BigDecimal computePv(long familyId, GoalType type) {
-        if (type == GoalType.EMERGENCY) return computeCashPv(familyId);
-        FactSlice slice = factViewService.loadDefault(familyId);
-        KpiSnapshot kpi = factViewService.kpis(slice);
-        return kpi.netWorth() == null ? BigDecimal.ZERO : kpi.netWorth();
-    }
-
-    private BigDecimal computeCashPv(long familyId) {
-        // v1.23 · 现金现值 = **当前**余额,属余额轴 → 锚最新 OPEN(双活跃下即进行期)
-        Period current = periodMapper.findBalancePeriod(familyId).orElse(null);
-        if (current == null) {
-            List<Period> latest = periodMapper.findLatest(familyId, 1);
-            if (latest.isEmpty()) return BigDecimal.ZERO;
-            current = latest.get(0);
+        var slice = factViewService.loadCurrentGoalFacts(familyId, LocalDate.now(), 11, false);
+        if (slice.lastPeriodId() == null) return BigDecimal.ZERO;
+        if (type == GoalType.EMERGENCY) {
+            return slice.rows().stream().filter(row -> row.accountType() == AccountType.CASH
+                            && Objects.equals(row.periodId(), slice.lastPeriodId()))
+                    .map(AccountPeriodFact::endBalanceBase).filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
         }
-        return snapshotMapper.sumEndBalanceByAccountType(familyId, current.getId(), "CASH")
-            .orElse(BigDecimal.ZERO);
+        return factViewService.balanceAt(slice, slice.lastPeriodId()).netWorth();
     }
 
     // ---------- 月度供款中位数 ----------
@@ -257,7 +244,7 @@ public class GoalProgressService {
         public boolean isNewRetirement() { return retirement != null; }
         public boolean progressAvailable() {
             if (returnBasis != null) return pv != null && returnBasis.annualized();
-            return retirement == null || retirement.result().coverage() != null;
+            return pv != null && (retirement == null || retirement.result().coverage() != null);
         }
         public String configurationLabel() {
             return retirement==null ? "" : retirement.configurationComplete()?"配置已完成":"配置需调整";
@@ -266,6 +253,7 @@ public class GoalProgressService {
             if (returnBasis != null && !progressAvailable()) return pv == null ? "暂无收益数据" : "未满一年";
             if (retirement != null && retirement.result().coverage() == null)
                 return retirement.result().message();
+            if (metric == GoalMetric.SAVINGS_RATE && pv == null) return "暂无当期收入";
             return progressPct().setScale(1, java.math.RoundingMode.HALF_EVEN).toPlainString() + "%";
         }
         public boolean isRate() { return metric != null && metric.isRate(); }
@@ -280,6 +268,7 @@ public class GoalProgressService {
         public String currentDisp() { return compactVal(pv); }
         public String currentValueLabel() {
             if (returnBasis != null) return returnBasis.label();
+            if (metric == GoalMetric.SAVINGS_RATE) return "当期储蓄率";
             if (retirement != null && retirement.result().netFunding()) return "净可支用资金";
             return "";
         }

@@ -4,6 +4,7 @@ import com.family.finance.domain.account.AccountType;
 import com.family.finance.domain.goal.GoalMetric;
 import com.family.finance.factview.AccountPerformance;
 import com.family.finance.factview.AccountPeriodFact;
+import com.family.finance.factview.CashflowBreakdown;
 import com.family.finance.factview.FactFilter;
 import com.family.finance.factview.FactSlice;
 import com.family.finance.factview.FactViewService;
@@ -28,7 +29,7 @@ import static org.mockito.Mockito.*;
 class GoalMetricEvaluatorTest {
 
     @Test
-    void familyReturnShowsCumulativeUntilThirteenSettledSnapshots() {
+    void familyReturnIncludesOpenPeriodAndUsesCalendarTimeForAnnualComparison() {
         var facts = mock(FactViewService.class);
         var evaluator = new GoalMetricEvaluator(facts);
         LocalDate open = LocalDate.of(2030, 3, 1);
@@ -48,17 +49,49 @@ class GoalMetricEvaluatorTest {
         when(facts.cumulativeFamilyTwr(any(), anyList())).thenReturn(new BigDecimal("-0.042"));
         when(facts.balanceAt(any(), anyLong())).thenReturn(
                 new PeriodBalance(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ZERO));
-        var shortHistory = new FactSlice(filter, rows, periods, 14L, periods.subList(1, 13));
-        var shortReturn = evaluator.familyReturn(shortHistory);
+        LocalDate today = open.plusDays(9);
+        var shortHistory = new FactSlice(filter, rows.subList(1, 14), periods.subList(1, 14), 14L, periods.subList(1, 13));
+        var shortReturn = evaluator.familyReturn(shortHistory, today);
         assertThat(shortReturn.value()).isEqualByComparingTo("-4.20");
         assertThat(shortReturn.returnBasis().label()).isEqualTo("累计收益");
         assertThat(shortReturn.returnBasis().annualized()).isFalse();
-        assertThat(shortReturn.returnBasis().through()).isEqualTo(open.minusDays(1));
-        verify(facts).cumulativeFamilyTwr(shortHistory, periods.subList(1, 13));
+        assertThat(shortReturn.returnBasis().through()).isEqualTo(today);
+        assertThat(shortReturn.returnBasis().provisional()).isTrue();
+        verify(facts).cumulativeFamilyTwr(shortHistory, periods.subList(1, 14));
         var fullHistory = new FactSlice(filter, rows, periods, 14L, periods.subList(0, 13));
-        assertThat(evaluator.familyReturn(fullHistory).returnBasis().label()).isEqualTo("近一年收益");
-        var noHistory = new FactSlice(filter, rows, periods, 14L, List.of());
-        assertThat(evaluator.familyReturn(noHistory).value()).isNull();
+        assertThat(evaluator.familyReturn(fullHistory, today).returnBasis().label()).isEqualTo("近一年收益");
+        verify(facts).cumulativeFamilyTwr(fullHistory, periods);
+        var noHistory = new FactSlice(filter, List.of(rows.getLast()), List.of(14L), 14L, List.of());
+        assertThat(evaluator.familyReturn(noHistory, today).value()).isNull();
+    }
+
+    @Test
+    void savingsRateUsesRecordedCurrentIncomeAndKeepsMissingIncomeUnavailable() {
+        var facts = mock(FactViewService.class);
+        var evaluator = new GoalMetricEvaluator(facts);
+        var slice = new FactSlice(null, List.of(), List.of(1L, 2L), 2L, List.of(1L));
+        when(facts.loadCurrentGoalFacts(eq(1L), any(), eq(11), eq(false))).thenReturn(slice);
+        when(facts.cashflowBreakdown(slice, 2L)).thenReturn(
+                new CashflowBreakdown(BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ONE.negate()),
+                new CashflowBreakdown(new BigDecimal("100"), new BigDecimal("25"), new BigDecimal("75")));
+        assertThat(evaluator.evaluate(1, GoalMetric.SAVINGS_RATE, Set.of()).value()).isNull();
+        assertThat(evaluator.evaluate(1, GoalMetric.SAVINGS_RATE, Set.of()).value()).isEqualByComparingTo("75");
+        verify(facts, never()).savingsRate(any());
+    }
+
+    @Test
+    void selectedChangeAndDrawdownAreAlreadyPercentages() {
+        var account = mock(AccountPerformance.class);
+        when(account.accountId()).thenReturn(1L);
+        when(account.currentValue()).thenReturn(BigDecimal.TEN);
+        when(account.momPct()).thenReturn(new BigDecimal("5.4"));
+        when(account.maxDrawdownPct()).thenReturn(new BigDecimal("8.1"));
+        var selected = Set.of(1L);
+        var performance = List.of(account);
+        assertThat(GoalMetricEvaluator.aggregate(GoalMetric.MOM_PCT, selected, performance, null, null, null))
+                .isEqualByComparingTo("5.4");
+        assertThat(GoalMetricEvaluator.aggregate(GoalMetric.MAX_DRAWDOWN, selected, performance, null, null, null))
+                .isEqualByComparingTo("8.1");
     }
 
     private static AccountPerformance acc(long id, AccountType type, double value, Double xirr) {
