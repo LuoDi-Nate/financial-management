@@ -327,7 +327,8 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   await ui.assert(returns.includes('累计收益') && returns.includes('截至 '+cutoff) &&
     returns.includes('0.0% / 7.0%') && returns.includes('未满一年'),'仪表盘显示已定稿累计收益、年度目标与截止日');
   await ui.assert(await returnCard.locator('[data-goal-strip-axis]').count()===0,'短期累计不对比年度目标进度');
-  await returnCard.locator(`a[href="/goals/${returnGoal}"]`).click();
+  await returnCard.getByText('合成收益率目标', {exact:true}).click();
+  await ui.page.waitForURL(`**/goals/${returnGoal}`);
   await ui.assert((await ui.page.locator('main').innerText()).includes('累计收益 / 年度目标'),'收益目标详情标明实际口径');
   await ui.goto('/goals');
   await ui.assert((await ui.page.locator(`a[href="/goals/${returnGoal}"]`).innerText()).includes('截至 '+cutoff),'目标列表显示相同收益截止日');
@@ -339,14 +340,22 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   await ui.goto('/dashboard');
   await ui.assert((await ui.page.locator('.kpi-card').filter({hasText:'净资产'}).locator('.kpi-value').first().innerText()).includes('9,600,000'),
     '仪表盘净资产纳入期货账面权益');
-  await ui.page.locator(`[data-goal-strip-card] a[href="/goals/${state.goal}"]`).click();
+  await ui.page.locator('[data-goal-strip-card]').getByText('合成财务自由目标', {exact:true}).click();
+  await ui.page.waitForURL(`**/goals/${state.goal}/retirement`);
   await ui.assert((await ui.page.locator('[data-retire-value=assets]').innerText()).includes('11,600,000.00'),'已保存的全家退休计划纳入新增期货权益');
   await ui.assert((await ui.page.locator('[data-retire-value=net-worth]').innerText()).includes('9,600,000.00'),'退休全家净资产与仪表盘一致');
   await ui.goto(`/goals/${state.goal}/retirement?tab=plan`);
   await ui.click('#retire-scope > summary','打开家庭资金范围');
   await ui.choose('fundingScope','FAMILY_FINANCIAL_NET');
   await ui.page.waitForFunction(()=>document.querySelector('[data-retire-value=assets]')?.textContent.includes('9,600,000.00'));
+  await ui.click('[data-retire-save]','保存退休净额口径');
+  await ui.page.waitForURL(`**/goals/${state.goal}/retirement`);
   await ui.assert((await ui.page.locator('[data-retire-value=assets]').innerText()).includes('9,600,000.00'),'净可支用资金扣除全部负债一次');
+  await ui.goto(`/goals/${state.goal}/retirement?tab=plan`);
+  await ui.click('#retire-scope > summary','打开家庭资金范围');
+  await ui.choose('fundingScope','FAMILY_FINANCIAL');
+  await ui.click('[data-retire-save]','恢复本测试使用的毛额口径');
+  await ui.page.waitForURL(`**/goals/${state.goal}/retirement`);
   await ui.assert(db.num(`SELECT COUNT(*) FROM llm_prompt_record WHERE family_id=${state.family}`)===0,'本流程没有模型准备/调用');
   await insights(ui);
   await login(ui.page,USER);
