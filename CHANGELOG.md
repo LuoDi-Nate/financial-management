@@ -2,10 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.4] · 滚贴水三项配置
+## [v1.45.4] · 2026-12-10 · 滚贴水三项配置
 
 - 专用期货账户开启滚贴水时填写标的、目标周期和结算价。有行情时自动预填结算价，保存后进入策略总览。
 - 策略总览显示跟踪合约和每手参考盈亏。券商结算单与余额核对可在记录页查看。
+- 已从 `58c159a8` 发布。生产数据库已备份，健康和登录检查通过。本版无需数据库迁移。Docker 的 `v1.45.4` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/48462872463) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.4)。
 
 ## [v1.45.3] · 2026-12-07 · AI 诊断金额校验
 

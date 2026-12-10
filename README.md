@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.4](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.4) · 滚贴水三项配置**
+在期货账户填写标的、目标周期和结算价即可开启滚贴水。有行情时预填结算价，保存后进入策略总览。
+
 **[v1.45.3](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.3) · 修复 AI 诊断金额误判**
 AI 诊断结合金额标签、货币符号和单位校验六位数字，保留有明确金额语境的数值。
-
-**[v1.45.2](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.2) · 补录滚贴水成交后更新期货余额**
-补录开仓后，原余额可由净转账核对且合约报价齐备时，系统会将盈亏计入账户余额。已有未估值的成交可通过刷新行情补算。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
