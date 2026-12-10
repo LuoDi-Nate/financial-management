@@ -36,10 +36,34 @@ class FundCatalogTest {
         assertThat(floating.supported()).isFalse();
         assertThat(floating.reason()).contains("浮动净值");
         var usd = FundCatalog.classify(ALL.get(2));
-        assertThat(usd.supported()).as("名称里有「美元」:接口没有币种字段,只能靠名字认").isFalse();
+        assertThat(usd.supported()).as("份额标记「美元(QDII)A」").isFalse();
         assertThat(usd.reason()).contains("美元");
         assertThat(FundCatalog.classify(ALL.get(6)).supported()).isFalse();
         assertThat(FundCatalog.classify(f("1", "", "某港币份额", "QDII-普通股票")).supported()).isFalse();
+    }
+
+    @Test
+    void 分类_区分投资标的与份额币种() {
+        for (FundInfo rmb : List.of(
+                f("007360", "", "易方达中短期美元债(QDII)A人民币", "QDII-纯债"),
+                f("007204", "", "银华美元债精选债券(QDII)A", "QDII-纯债"),
+                f("002400", "", "南方亚洲美元收益债券(QDII)A(人民币)", "QDII-纯债"))) {
+            assertThat(FundCatalog.classify(rmb).kind()).as(rmb.name()).isEqualTo(FundCatalog.Kind.NAV);
+            assertThat(FundCatalog.classify(rmb).lateNav()).as(rmb.name()).isTrue();
+        }
+        for (String foreign : List.of(
+                "易方达中短期美元债(QDII)A美元现汇",
+                "南方亚洲美元收益债券(QDII)A(美元现汇)",
+                "华夏新时代混合美元现钞(QDII)",
+                "中银美元债债券(QDII)美元",
+                "广发全球精选股票(QDII)美元A",
+                "博时标普500ETF联接美元汇(QDII)A",
+                "易方达全球优质企业混合(QDII)A（美元现汇份额）",
+                "工银全球股票(QDII)港币",
+                "某基金港元份额")) {
+            assertThat(FundCatalog.classify(f("1", "", foreign, "QDII-普通股票")).supported())
+                    .as(foreign).isFalse();
+        }
     }
 
     @Test

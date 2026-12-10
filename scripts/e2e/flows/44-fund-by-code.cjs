@@ -20,7 +20,7 @@ const fundStub = require('../lib/fund-stub.cjs');
 
 const ACC_NAME = 'e2e · 基金账户';
 const KEY = 'fund_data_base_url';
-const CODES = ['002943', '270042', '000198', '000055', '005156', '007708'];
+const CODES = ['002943', '270042', '000198', '000055', '005156', '007708', '007360', '007204'];
 const state = {};
 
 const cfg = (k) => db.one(`SELECT value_text FROM family_runtime_config WHERE family_id=${fx.FAM} AND key_name='${k}'`);
@@ -191,15 +191,26 @@ module.exports = {
     await ui.assert(r2 && r2.late && r2.est && r2.est.includes('估算的份额'), '持仓页这一行写「晚一个交易日」和「按 … 净值估算的份额」', JSON.stringify(r2));
     await ui.assert(r2 && /没填持仓成本价/.test(r2.nocost || '') && !r2.pnl, '没填成本价的基金行:写「没填持仓成本价」,不显示持有收益', JSON.stringify(r2));
 
-    // ── 5 · 外币份额:搜得到但不让选 ─────────────────────────────────
-    report.section('5 · 搜美元份额:搜得到,置灰写原因,没法选');
+    // ── 5 · 人民币份额可选，外币份额写清原因 ───────────────────────────
+    report.section('5 · 美元债的人民币份额可选，美元份额提示手填市值');
     await ui.click('a[data-add-fund]', '点「+ 添加持仓 · 场外基金」');
+    for (const [code, nav] of [['007360', '1.2310'], ['007204', '1.4250']]) {
+      await pickFund(ui, code, code);
+      await ui.click(`[data-fund-results] button[data-fund-code="${code}"]`, `选择 ${code} 人民币份额`);
+      const quote = ui.page.locator('[data-quote-card]').filter({ hasText: code });
+      await quote.waitFor();
+      await ui.assert(await quote.locator('[data-quote-nav]').textContent() === nav,
+        `${code} 可按人民币净值录入`);
+    }
+    await pickFund(ui, '007362', '007362');
+    const foreign = ui.page.locator('[data-fund-results] [data-fund-code="007362"][data-unsupported]');
+    await ui.assert(await foreign.count() === 1, '007362 美元现汇份额仍提示手填市值');
     await pickFund(ui, '000055', '000055');
     const usd = await ui.page.evaluate(() => {
       const el = document.querySelector('[data-fund-results] [data-fund-code="000055"]');
       return el ? { tag: el.tagName, why: el.getAttribute('data-unsupported') } : null;
     });
-    await ui.assert(usd && usd.tag !== 'BUTTON' && /美元/.test(usd.why || ''), '美元份额不是可点的按钮,写着「暂不支持美元 / 港币份额」', JSON.stringify(usd));
+    await ui.assert(usd && usd.tag !== 'BUTTON' && /美元.*手填市值/.test(usd.why || ''), '美元份额置灰并指向手填市值', JSON.stringify(usd));
     {
       const vp0 = ui.page.viewportSize();
       await ui.page.setViewportSize({ width: 390, height: 844 });
