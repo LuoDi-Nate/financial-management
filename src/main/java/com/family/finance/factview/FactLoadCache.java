@@ -4,6 +4,7 @@ import com.family.finance.domain.family.Family;
 import com.family.finance.repository.PeriodMemberCashflowMapper.SinglePeriodAggregate;
 import com.family.finance.service.expense.ExpenseLedgerService.PeriodExpense;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -75,6 +76,7 @@ final class FactLoadCache {
     /** 值可为 null = 该期没有手填收支行(与点查返回一行 NULL 合计等价)。 */
     final Map<PeriodKey, SinglePeriodAggregate> pmc = new HashMap<>();
     final Map<PeriodKey, PeriodExpense> expense = new HashMap<>();
+    final Map<PeriodKey, Map<Long, BigDecimal>> futuresValuations = new HashMap<>();
 
     FactLoadCache(boolean memoSlices, Object owner) {
         this.memoSlices = memoSlices;

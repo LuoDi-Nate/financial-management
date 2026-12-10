@@ -169,7 +169,7 @@ public class FactViewServiceImpl implements FactViewService {
         //   ΔNW = 人赚 + 钱赚 + 开账基线 这个恒等式成立,而 ΔNW(netWorthDelta)与人赚(cashflowBreakdown)
         //   都取 lastPeriodId。把这项挪到收益锚点会让三者不同期、恒等式当场破掉。
         //   收益计算另用 returnAnchorOb,两者分开。
-        BigDecimal openingBaselineLast = openingBaseline(slice, last);
+        BigDecimal openingBaselineLast = openingBaseline(slice, last, true);
         BigDecimal returnAnchorOb = returnAnchor == null ? zero() : openingBaseline(slice, returnAnchor);
         BigDecimal monthlyPnlAmount = null;
         BigDecimal monthlyInvestReturnPct = null;
@@ -569,15 +569,15 @@ public class FactViewServiceImpl implements FactViewService {
     public BigDecimal familyTwr(FactSlice slice) {
         // v1.6.30 · 同 familyXirr:只用已关账期,进行中的期不参与分段收益率连乘。
         List<Long> ids = slice.returnPeriodIds();
-        return TwrCalculator.annualizedOrCumulative(familyTwrPoints(slice, ids), ids.size() - 1);
+        return TwrCalculator.annualizedOrCumulative(familyTwrPoints(slice, ids, false), ids.size() - 1);
     }
 
     @Override
     public BigDecimal cumulativeFamilyTwr(FactSlice slice, List<Long> periodIds) {
-        return TwrCalculator.cumulative(familyTwrPoints(slice, periodIds)).orElse(null);
+        return TwrCalculator.cumulative(familyTwrPoints(slice, periodIds, true)).orElse(null);
     }
 
-    private List<TwrCalculator.TwrPoint> familyTwrPoints(FactSlice slice, List<Long> ids) {
+    private List<TwrCalculator.TwrPoint> familyTwrPoints(FactSlice slice, List<Long> ids, boolean useRecordedFuturesPnl) {
         List<TwrCalculator.TwrPoint> points = new ArrayList<>();
         for (int i = 1; i < ids.size(); i++) {
             Long previous = ids.get(i - 1);
@@ -588,7 +588,7 @@ public class FactViewServiceImpl implements FactViewService {
                     // v0.13 · 开账基线并入当期外部流入 → TWR 不因补录存量账户跳升
                     // v1.6.29 修 · 同 familyXirr:外部净流入统一走 pmcFirstNetInflow(与「人赚」同源)
                     pmcFirstNetInflow(slice, current)
-                            .add(openingBaseline(slice, current))
+                            .add(openingBaseline(slice, current, useRecordedFuturesPnl))
             ));
         }
         return points;
@@ -1131,6 +1131,10 @@ public class FactViewServiceImpl implements FactViewService {
      * 补录本金在账户第一期恒为 0(FactProjector 归零),不会和开账基线重复。</p>
      */
     private BigDecimal openingBaseline(FactSlice slice, Long periodId) {
+        return openingBaseline(slice, periodId, false);
+    }
+
+    private BigDecimal openingBaseline(FactSlice slice, Long periodId, boolean useRecordedFuturesPnl) {
         if (periodId == null) return BigDecimal.ZERO;
         BigDecimal adj = slice.rows().stream()
                 .filter(row -> Objects.equals(row.periodId(), periodId))
@@ -1139,14 +1143,34 @@ public class FactViewServiceImpl implements FactViewService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         java.util.Set<Long> ids = firstAppearingIn(slice.filter().familyId(), periodId);
         if (ids.isEmpty()) return adj.signum() == 0 ? BigDecimal.ZERO : adj.setScale(2, RoundingMode.HALF_EVEN);
-        return slice.rows().stream()
+        var openingRows = slice.rows().stream()
                 .filter(row -> Objects.equals(row.periodId(), periodId))
                 .filter(row -> ids.contains(row.accountId()))
-                .map(FactViewServiceImpl::openingOf)
+                .toList();
+        // A confirmed auto-valuation delta is already in the balance. Exclude it from opening capital.
+        Map<Long, BigDecimal> futures = useRecordedFuturesPnl && openingRows.stream()
+                .anyMatch(row -> row.accountType() == AccountType.FUTURES && row.endBalanceBase() != null)
+                ? recordedFuturesValuation(slice.filter().familyId(), periodId) : Map.of();
+        return openingRows.stream()
+                .map(row -> openingOf(row, row.accountType() == AccountType.FUTURES
+                        ? futures.getOrDefault(row.accountId(), BigDecimal.ZERO).multiply(nz(row.fxToBase()))
+                        : BigDecimal.ZERO))
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .add(adj)
                 .setScale(2, RoundingMode.HALF_EVEN);
+    }
+
+    private Map<Long, BigDecimal> recordedFuturesValuation(long familyId, long periodId) {
+        FactLoadCache cache = currentCache();
+        if (cache == null) return queryFuturesValuation(familyId, periodId);
+        return cache.futuresValuations.computeIfAbsent(new FactLoadCache.PeriodKey(familyId, periodId),
+                key -> queryFuturesValuation(key.familyId(), key.periodId()));
+    }
+
+    private Map<Long, BigDecimal> queryFuturesValuation(long familyId, long periodId) {
+        return factMapper.recordedFuturesValuation(familyId, periodId).stream()
+                .collect(Collectors.toMap(FactMapper.FuturesValuation::accountId, FactMapper.FuturesValuation::delta));
     }
 
     /**
@@ -1176,13 +1200,17 @@ public class FactViewServiceImpl implements FactViewService {
      */
     /** v1.30.1 · 公开给报表封板「本期归因」的「资本纳入」用 —— 与家庭开账基线同一个函数,不许各算各的 */
     public static BigDecimal openingOf(AccountPeriodFact row) {
+        return openingOf(row, BigDecimal.ZERO);
+    }
+
+    private static BigDecimal openingOf(AccountPeriodFact row, BigDecimal recordedFuturesPnl) {
         if (row == null || row.endBalanceBase() == null) return null;
         BigDecimal in = row.transferInBase() == null ? BigDecimal.ZERO : row.transferInBase();
         BigDecimal netFlow = (row.incomeBase() == null ? BigDecimal.ZERO : row.incomeBase())
                 .subtract(row.expenseBase() == null ? BigDecimal.ZERO : row.expenseBase());
         // 首期既没有转入、也没有挂在账户上的收支 → 与原来逐字相同(零差异基线守着)
-        if (in.signum() == 0 && netFlow.signum() == 0) return row.endBalanceBase();
-        BigDecimal v = row.endBalanceBase().subtract(in).subtract(netFlow);
+        if (in.signum() == 0 && netFlow.signum() == 0 && recordedFuturesPnl.signum() == 0) return row.endBalanceBase();
+        BigDecimal v = row.endBalanceBase().subtract(in).subtract(netFlow).subtract(recordedFuturesPnl);
         boolean liability = row.accountType() != null && row.accountType().isLiability();
         if (!liability && v.signum() < 0) v = BigDecimal.ZERO;
         return v;
