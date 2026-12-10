@@ -136,6 +136,8 @@ async function insights(ui) {
   await ui.page.locator('#ai-report').screenshot({path:'/tmp/finance-v140-review/ai-insights-legacy-desktop.png'});
   await ui.goto('/dashboard');
   await ui.page.locator(`a[href="/goals/${state.goal}/retirement#ai-report"]`).click();
+  await ui.page.waitForURL(`**/goals/${state.goal}/retirement#ai-report`);
+  await ui.page.locator('#ai-report').getByText('合成月报:请结合当前资金完成度及月结余查看目标。', {exact:true}).waitFor();
   await ui.assert(ui.page.url().endsWith('/retirement#ai-report'),'仪表盘 AI 洞察直接进入新退休页');
   await ui.assert((await ui.page.locator('#ai-report').innerText()).includes('合成月报'),'已有月报可读');
   await ui.assert((await ui.page.locator('#ai-report').innerText()).includes('以下为历史解读'),'旧指纹报告明确标为历史解读');
