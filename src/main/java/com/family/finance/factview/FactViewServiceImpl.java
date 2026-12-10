@@ -64,6 +64,18 @@ public class FactViewServiceImpl implements FactViewService {
     }
 
     @Override
+    public FactSlice loadCurrentGoalFacts(long familyId, LocalDate asOf, int lookbackMonths, boolean includeArchived) {
+        Family family = familyOf(familyId)
+                .orElseThrow(() -> new IllegalArgumentException("家庭不存在: " + familyId));
+        LocalDate end = periodMapper.findBalancePeriod(familyId)
+                .map(com.family.finance.domain.period.Period::getPeriodStart)
+                .filter(start -> !start.isAfter(asOf))
+                .orElse(asOf);
+        return load(new FactFilter(familyId, family.getPeriodType(), end.withDayOfMonth(1).minusMonths(lookbackMonths),
+                end, includeArchived, null, family.getBaseCurrency()));
+    }
+
+    @Override
     public FactSlice load(FactFilter filter) {
         // v1.12 FR-352 · 同一 GET 请求内同一筛选只查一次(见 FactLoadCache 类注释)
         FactLoadCache cache = beginLoad();

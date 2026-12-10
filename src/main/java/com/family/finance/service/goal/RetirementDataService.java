@@ -66,8 +66,7 @@ public class RetirementDataService {
         var family = families.findById(familyId).orElseThrow(() -> new IllegalArgumentException("家庭不存在"));
         String currency = family.getBaseCurrency();
         boolean revision2=plan.getVersion()>=2;
-        var slice = facts.load(new FactFilter(familyId, family.getPeriodType(), today.withDayOfMonth(1).minusMonths(revision2?37:12),
-                today, true, null, currency));
+        var slice = facts.loadCurrentGoalFacts(familyId, today, revision2 ? 37 : 12, true);
         List<String> problems = new ArrayList<>(), budgetNotes = new ArrayList<>();
         boolean monthlyPeriods = family.getPeriodType() == com.family.finance.domain.period.PeriodType.MONTHLY;
         if (!monthlyPeriods) budgetNotes.add("当前为周账期,不将一周冒充一个月;本版请手填月度生活预算与未来月投入。");

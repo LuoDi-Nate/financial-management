@@ -1,11 +1,14 @@
 package com.family.finance.factview;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
 public interface FactViewService {
     FactSlice loadDefault(Long familyId);
+
+    FactSlice loadCurrentGoalFacts(long familyId, LocalDate asOf, int lookbackMonths, boolean includeArchived);
 
     FactSlice load(FactFilter filter);
 

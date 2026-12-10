@@ -57,7 +57,7 @@ public record GoalProgressSummary(String basis, List<Section> sections, String a
             var returns = progress.returnBasis();
             sections.add(new Section(returns.label(), returns.scope(),
                     value(progress, currency, progress.pv()),
-                    returns.asOfLabel() + (progress.accountCount() == 0 ? " · 仅计已定稿账期" : ""), false));
+                    returns.provisional() ? returns.asOfLabel() + "。按已入账收支和估值计算。" : returns.asOfLabel(), false));
             sections.add(new Section("收益目标", "按一年收益比较",
                     value(progress,currency,progress.target()), "历史不足一年时展示已有收益。", false));
         } else {

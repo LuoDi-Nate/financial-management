@@ -321,13 +321,13 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   await ui.goto('/goals/new/custom');await ui.page.fill('[name=name]','合成收益率目标');await ui.page.check('[name=metric][value=RETURN_XIRR]');await ui.page.fill('[name=targetValue]','7');await ui.page.locator('button[type=submit]').click();await ui.page.waitForLoadState('networkidle');
   await ui.assert(await ui.page.locator('[data-goal-estimate-result]').count()===0,'收益率目标不伪造结余达成日期');
   const returnGoal = db.num(`SELECT id FROM family_goal WHERE family_id=${state.family} AND metric='RETURN_XIRR'`);
-  // The open-month valuation is already much higher. Established returns still end at last month's close.
-  const cutoff = db.one(`SELECT MAX(period_end) FROM period WHERE family_id=${state.family} AND status='CLOSED'`);
+  const cutoff = db.one('SELECT CURDATE()');
   await ui.goto('/dashboard');
   const returnCard = ui.page.locator('[data-goal-strip-card]').filter({has:ui.page.locator(`a[href="/goals/${returnGoal}"]`)});
   const returns = await returnCard.innerText();
   await ui.assert(returns.includes('累计收益') && returns.includes('截至 '+cutoff) &&
-    returns.includes('0.0% / 7.0%') && returns.includes('未满一年'),'仪表盘显示已定稿累计收益、年度目标与截止日');
+    returns.includes('200.0% / 7.0%') && returns.includes('账期未定稿') && returns.includes('未满一年'),
+    '仪表盘收益计入进行期估值，标记为未定稿');
   await ui.assert(await returnCard.locator('[data-goal-strip-axis]').count()===0,'短期累计不对比年度目标进度');
   await returnCard.getByText('合成收益率目标', {exact:true}).click();
   await ui.page.waitForURL(`**/goals/${returnGoal}`);
@@ -342,6 +342,7 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   await ui.goto('/dashboard');
   await ui.assert((await ui.page.locator('.kpi-card').filter({hasText:'净资产'}).locator('.kpi-value').first().innerText()).includes('9,600,000'),
     '仪表盘净资产纳入期货账面权益');
+  await ui.assert((await returnCard.innerText()).includes('200.0% / 7.0%'),'新增期货首期权益归入开账本金');
   await ui.page.locator('[data-goal-strip-card]').getByText('合成财务自由目标', {exact:true}).click();
   await ui.page.waitForURL(`**/goals/${state.goal}/retirement`);
   await ui.assert((await ui.page.locator('[data-retire-value=assets]').innerText()).includes('11,600,000.00'),'已保存的全家退休计划纳入新增期货权益');
@@ -353,6 +354,28 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   await ui.click('[data-retire-save]','保存退休净额口径');
   await ui.page.waitForURL(`**/goals/${state.goal}/retirement`);
   await ui.assert((await ui.page.locator('[data-retire-value=assets]').innerText()).includes('9,600,000.00'),'净可支用资金扣除全部负债一次');
+  db.raw(`INSERT INTO period_snapshot(period_id,account_id,end_balance,submitted_by,source_tag)
+    SELECT p.id,a.id,600000,${state.member},'MANUAL' FROM period p JOIN account a ON a.family_id=p.family_id
+    WHERE p.family_id=${state.family} AND p.period_start=DATE_SUB('${current}',INTERVAL 1 MONTH) AND a.type='FUTURES'`);
+  const updateFutures = balance => db.raw(`UPDATE period_snapshot s JOIN period p ON p.id=s.period_id
+    JOIN account a ON a.id=s.account_id SET s.end_balance=${balance}
+    WHERE p.family_id=${state.family} AND p.status='OPEN' AND a.type='FUTURES'`);
+  updateFutures(900000);
+  await ui.goto('/dashboard');
+  await ui.assert((await returnCard.innerText()).includes('175.0% / 7.0%'),'已有期初余额的期货估值进入当期累计收益');
+  updateFutures(1260000);
+  await ui.goto('/dashboard');
+  await ui.assert((await returnCard.innerText()).includes('185.0% / 7.0%'),'关账前刷新期货估值即更新收益目标');
+  await ui.goto('/goals/new/custom');await ui.page.fill('[name=name]','合成储蓄率目标');await ui.page.check('[name=metric][value=SAVINGS_RATE]');await ui.page.fill('[name=targetValue]','60');await ui.page.locator('button[type=submit]').click();await ui.page.waitForLoadState('networkidle');
+  const savingsGoal = db.num(`SELECT id FROM family_goal WHERE family_id=${state.family} AND metric='SAVINGS_RATE'`);
+  await ui.goto('/dashboard');
+  const savings = ui.page.locator('[data-goal-strip-card]').filter({has:ui.page.locator(`a[href="/goals/${savingsGoal}"]`)});
+  await ui.assert((await savings.innerText()).includes('暂无当期收入'),'无当期收入时储蓄率不显示成零');
+  db.raw(`INSERT INTO period_member_cashflow(family_id,period_id,member_id,total_income_input,total_expense_input)
+    SELECT family_id,id,${state.member},80000,20000 FROM period WHERE family_id=${state.family} AND status='OPEN'`);
+  await ui.goto('/dashboard');
+  await ui.assert((await savings.innerText()).includes('75.0% / 60.0%'),'已入账的当期收支立即更新储蓄率');
+  await ui.assert((await returnCard.innerText()).includes('183.3% / 7.0%'),'当期净流入从实时投资收益中扣除');
   await ui.goto(`/goals/${state.goal}/retirement?tab=plan`);
   await ui.click('#retire-scope > summary','打开家庭资金范围');
   await ui.choose('fundingScope','FAMILY_FINANCIAL');

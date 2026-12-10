@@ -2,10 +2,8 @@ package com.family.finance.service.goal;
 
 import com.family.finance.domain.account.AccountType;
 import com.family.finance.domain.goal.GoalMetric;
-import com.family.finance.domain.period.PeriodType;
 import com.family.finance.factview.AccountPerformance;
 import com.family.finance.factview.AccountPeriodFact;
-import com.family.finance.factview.FactFilter;
 import com.family.finance.factview.FactSlice;
 import com.family.finance.factview.FactViewService;
 import com.family.finance.factview.KpiSnapshot;
@@ -15,10 +13,11 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * v0.16 · 目标追踪指标求值:把「一组账户(0..N)的某指标」算成一个当前值。
@@ -34,47 +33,65 @@ public class GoalMetricEvaluator {
     private final FactViewService factView;
 
     public record Reading(BigDecimal value, ReturnBasis returnBasis) { }
-    public record ReturnBasis(String label, String scope, LocalDate through, boolean annualized) {
+    public record ReturnBasis(String label, String scope, LocalDate through, boolean annualized, boolean provisional) {
         public String asOfLabel() {
-            return through == null ? "" : "截至 " + through;
+            return through == null ? "" : "截至 " + through + (provisional ? " · 账期未定稿" : "");
         }
     }
 
     public Reading evaluate(long familyId, GoalMetric metric, Set<Long> accountIds) {
-        FactSlice slice = factView.loadDefault(familyId);
-        if (metric == GoalMetric.RETURN_XIRR || metric == GoalMetric.RETURN_BASE) {
-            LocalDate today = LocalDate.now();
-            var filter = slice.filter();
-            var returns = factView.load(new FactFilter(familyId, filter.periodType(),
-                    today.withDayOfMonth(1).minusMonths(13), today, false, null, filter.viewCurrency()));
-            return accountIds == null || accountIds.isEmpty() ? familyReturn(returns)
-                    : selectedReturn(returns, metric, accountIds, today);
+        LocalDate today = LocalDate.now();
+        boolean isReturn = metric == GoalMetric.RETURN_XIRR || metric == GoalMetric.RETURN_BASE;
+        FactSlice slice = factView.loadCurrentGoalFacts(familyId, today, isReturn ? 13 : 11, false);
+        boolean whole = accountIds == null || accountIds.isEmpty();
+        if (isReturn) {
+            return whole ? familyReturn(slice, today) : selectedReturn(slice, metric, accountIds, today);
+        }
+        if (metric == GoalMetric.SAVINGS_RATE) {
+            var flow = factView.cashflowBreakdown(slice, slice.lastPeriodId());
+            BigDecimal rate = flow.income().signum() <= 0 ? null
+                    : pct(flow.netInflow().divide(flow.income(), 6, RoundingMode.HALF_EVEN));
+            return new Reading(rate, null);
         }
         List<AccountPerformance> perf = factView.accountPerformance(slice);
-        return new Reading(aggregate(metric, accountIds, perf, factView.kpis(slice),
-                pct(factView.savingsRate(slice)), null), null);
+        return new Reading(aggregate(metric, accountIds, perf, factView.kpis(slice), null, null), null);
     }
 
-    Reading familyReturn(FactSlice slice) {
-        var settled = slice.closedPeriodIds();
-        var ids = settled.subList(Math.max(0, settled.size() - 13), settled.size());
+    Reading familyReturn(FactSlice slice, LocalDate today) {
+        var periods = slice.periodIds();
+        Map<Long, LocalDate> ends = slice.rows().stream().collect(Collectors.toMap(
+                AccountPeriodFact::periodId, AccountPeriodFact::periodEnd, (a, b) -> a));
+        LocalDate through = through(ends.get(slice.lastPeriodId()), today);
+        int from = 0;
+        if (through != null) {
+            LocalDate yearAgo = through.minusYears(1);
+            while (from + 1 < periods.size() && !ends.get(periods.get(from + 1)).isAfter(yearAgo)) from++;
+        }
+        var ids = periods.subList(from, periods.size());
         var cumulative = ids.size() < 2 ? null : factView.cumulativeFamilyTwr(slice, ids);
-        LocalDate through = slice.rows().stream().filter(r -> !ids.isEmpty() && Objects.equals(r.periodId(), ids.getLast()))
-                .map(AccountPeriodFact::periodEnd).filter(Objects::nonNull).findFirst().orElse(null);
-        boolean annual = cumulative != null && hasYearOfReturns(slice, ids);
+        boolean annual = cumulative != null && !through.isBefore(ends.get(ids.getFirst()).plusYears(1))
+                && hasContinuousReturns(slice, ids, ends);
         return new Reading(cumulative == null ? null : pct(cumulative),
-                new ReturnBasis(annual ? "近一年收益" : "累计收益", "全家 · 时间加权", through, annual));
+                new ReturnBasis(annual ? "近一年收益" : "累计收益", "全家 · 时间加权", through, annual,
+                        provisional(slice)));
     }
 
-    private boolean hasYearOfReturns(FactSlice slice, List<Long> ids) {
-        if (slice.filter().periodType() != PeriodType.MONTHLY || ids.size() != 13) return false;
+    private boolean hasContinuousReturns(FactSlice slice, List<Long> ids, Map<Long, LocalDate> ends) {
         for (int i = 0; i < ids.size() - 1; i++) {
             Long first = ids.get(i);
             Long next = ids.get(i + 1);
-            if (!YearMonth.from(slice.periodStartOf(first)).plusMonths(1).equals(YearMonth.from(slice.periodStartOf(next)))
+            if (!ends.get(first).plusDays(1).equals(slice.periodStartOf(next))
                     || factView.balanceAt(slice, first).netWorth().signum() <= 0) return false;
         }
         return true;
+    }
+
+    private static boolean provisional(FactSlice slice) {
+        return slice.lastPeriodId() != null && !slice.closedPeriodIds().contains(slice.lastPeriodId());
+    }
+
+    private static LocalDate through(LocalDate periodEnd, LocalDate today) {
+        return periodEnd != null && periodEnd.isAfter(today) ? today : periodEnd;
     }
 
     private Reading selectedReturn(FactSlice slice, GoalMetric metric, Set<Long> ids, LocalDate today) {
@@ -84,16 +101,16 @@ public class GoalMetricEvaluator {
         var annual = selected.stream().filter(a -> a.monthsHeld() >= 12).toList();
         var cumulative = selected.stream().filter(a -> a.monthsHeld() < 12).toList();
         if (!annual.isEmpty() && !cumulative.isEmpty()) {
-            return new Reading(null, new ReturnBasis("账户收益", "所选账户的累计与年化收益分别统计", null, false));
+            return new Reading(null, new ReturnBasis("账户收益", "所选账户的累计与年化收益分别统计", null, false, false));
         }
         boolean comparable = !annual.isEmpty() && annual.stream().allMatch(a ->
                 !a.sparkline().getLast().periodStart().isBefore(a.sparkline().getFirst().periodStart().plusYears(1)));
         String label = !annual.isEmpty() ? "年化收益（加权）" : "累计收益（加权）";
         var last = slice.rows().stream().filter(r -> ids.contains(r.accountId()) && r.endBalanceBase() != null)
                 .map(AccountPeriodFact::periodEnd).max(LocalDate::compareTo)
-                .map(date -> date.isAfter(today) ? today : date).orElse(null);
+                .map(date -> through(date, today)).orElse(null);
         return new Reading(selected.isEmpty() ? null : pct(weighted(selected, rate)),
-                new ReturnBasis(label, "所选账户 · 按余额加权", last, comparable));
+                new ReturnBasis(label, "所选账户 · 按余额加权", last, comparable, provisional(slice)));
     }
 
     /**
@@ -111,16 +128,16 @@ public class GoalMetricEvaluator {
                     : sum(cashOnly(sel), AccountPerformance::currentValue);
             case NET_PRINCIPAL -> sum(sel, AccountPerformance::netPrincipal);
             case CUM_PNL -> sum(sel, AccountPerformance::cumPnl);
-            case PERIOD_PNL -> sum(sel, AccountPerformance::latestPnl);
+            case PERIOD_PNL -> whole ? nz(kpi.liveMonthlyPnlAmount()) : sum(sel, AccountPerformance::latestPnl);
             case TOTAL_ASSETS -> whole ? nz(kpi.totalAssets()) : sumPositive(sel);
             case TOTAL_LIAB -> whole ? nz(kpi.totalLiabilities()) : sumLiabilities(sel);
             case RETURN_XIRR -> whole ? nz(familyTwrPct) : pct(weighted(sel, AccountPerformance::xirr));
             case RETURN_BASE -> whole ? nz(familyTwrPct) : pct(weighted(sel, AccountPerformance::returnBase));
             case SHARE_PCT -> whole ? new BigDecimal("100")
                     : ratioPct(sum(sel, AccountPerformance::currentValue), kpi.netWorth());
-            case MOM_PCT -> whole ? pct(kpi.netWorthDeltaPct()) : pct(weighted(sel, AccountPerformance::momPct));
+            case MOM_PCT -> whole ? pct(kpi.netWorthDeltaPct()) : weighted(sel, AccountPerformance::momPct);
             case SAVINGS_RATE -> nz(savingsRatePct);
-            case MAX_DRAWDOWN -> pct(weighted(sel, AccountPerformance::maxDrawdownPct));
+            case MAX_DRAWDOWN -> weighted(sel, AccountPerformance::maxDrawdownPct);
             case EMERGENCY_MONTHS -> nz(kpi.emergencyFundMonths());
         };
     }

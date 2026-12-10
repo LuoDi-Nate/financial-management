@@ -26,6 +26,9 @@ rg -q 'checkAdoption\(account, book, period, broker' "$java/service/futures/Futu
 rg -qF "tab='records')} + '#reconcile'" src/main/resources/templates/entry/index.html
 rg -qF 'return type == AccountType.CASH || type.isInvestment();' "$java/service/goal/RetirementDataService.java"
 rg -qF 'cf.expenseIncludesAdjustments()' "$java/service/goal/RetirementRateSources.java"
+rg -qF 'factView.cumulativeFamilyTwr(slice, ids)' "$java/service/goal/GoalMetricEvaluator.java"
+rg -qF 'factView.cashflowBreakdown(slice, slice.lastPeriodId())' "$java/service/goal/GoalMetricEvaluator.java"
+rg -qF 'case PERIOD_PNL -> whole ? nz(kpi.liveMonthlyPnlAmount())' "$java/service/goal/GoalMetricEvaluator.java"
 for template in _goal-bar _progress-strip detail; do
   rg -qF 'returnBasis()' "src/main/resources/templates/goals/$template.html"
 done

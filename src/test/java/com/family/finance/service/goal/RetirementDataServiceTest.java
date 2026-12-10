@@ -32,10 +32,13 @@ class RetirementDataServiceTest {
     private final Map<Long, ExpenseLedgerService.RetirementBudget> budgets = new LinkedHashMap<>();
     private final List<RetirementSourceMapper.Presence> presence = new ArrayList<>();
     private final LocalDate today = LocalDate.of(2026,11,4);
+    private final FactSlice currentFacts = mock(FactSlice.class);
 
     private RetirementPlan setup(Long... ids) {
         when(families.findById(1)).thenReturn(Optional.of(Family.builder().id(1L).baseCurrency("CNY").periodType(PeriodType.MONTHLY).build()));
-        var slice = mock(FactSlice.class); when(facts.load(any())).thenReturn(slice); when(slice.closedPeriodIds()).thenReturn(List.of(ids));
+        var slice = currentFacts;
+        when(facts.loadCurrentGoalFacts(eq(1L), eq(today), anyInt(), eq(true))).thenReturn(slice);
+        when(slice.closedPeriodIds()).thenReturn(List.of(ids));
         when(slice.lastPeriodId()).thenReturn(11L); when(slice.rows()).thenReturn(List.of());
         when(slice.periodStartOf(11L)).thenReturn(LocalDate.of(2026,11,1));
         for (Long id : ids) {
@@ -49,8 +52,7 @@ class RetirementDataServiceTest {
     private void month(long id, String income, String expense, int incomeFields, int incomeRows) {
         presence.add(new RetirementSourceMapper.Presence(id,incomeFields,1,incomeRows,0,2));
         budgets.put(id,new ExpenseLedgerService.RetirementBudget(new BigDecimal(expense),BigDecimal.ZERO,"测试来源",false));
-        var s = facts.load(null);
-        when(facts.cashflowBreakdown(s,id)).thenReturn(new CashflowBreakdown(new BigDecimal(income),new BigDecimal(expense),new BigDecimal(income).subtract(new BigDecimal(expense))));
+        when(facts.cashflowBreakdown(currentFacts,id)).thenReturn(new CashflowBreakdown(new BigDecimal(income),new BigDecimal(expense),new BigDecimal(income).subtract(new BigDecimal(expense))));
     }
     private AccountPeriodFact balance(long accountId, String amount) {
         var row=mock(AccountPeriodFact.class);when(row.periodId()).thenReturn(11L);when(row.accountId()).thenReturn(accountId);
@@ -107,13 +109,13 @@ class RetirementDataServiceTest {
         when(accounts.findActiveByFamily(1)).thenReturn(List.of(cash));
         var row=mock(AccountPeriodFact.class);when(row.periodId()).thenReturn(11L);when(row.accountId()).thenReturn(99L);
         when(row.endBalanceOrig()).thenReturn(new BigDecimal("500"));when(row.endBalanceBase()).thenReturn(new BigDecimal("500"));when(row.fxToBase()).thenReturn(BigDecimal.ONE);
-        when(facts.load(null).rows()).thenReturn(List.of(row));
+        when(currentFacts.rows()).thenReturn(List.of(row));
         when(source.balanceSources(1,today)).thenReturn(List.of(new RetirementSourceMapper.BalanceSource(99L,LocalDate.of(2026,10,1),null,"MANUAL")));
         var result=service.load(1,p,today);
         assertThat(result.selectedAssets()).isEqualByComparingTo("500");
         assertThat(result.debt()).isZero();assertThat(result.problems()).isEmpty();
         assertThat(result.assets().getFirst().note()).contains("沿用最近已知余额","2026-10-01");
-        when(facts.load(null).rows()).thenReturn(List.of());when(source.balanceSources(1,today)).thenReturn(List.of());
+        when(currentFacts.rows()).thenReturn(List.of());when(source.balanceSources(1,today)).thenReturn(List.of());
         var unknown=service.load(1,p,today);
         assertThat(unknown.selectedAssets()).isZero();assertThat(unknown.debt()).isZero();
         assertThat(unknown.sources().householdNetWorth()).isZero();
@@ -129,7 +131,7 @@ class RetirementDataServiceTest {
         var loan=Account.builder().id(102L).familyId(1L).displayName("合成贷款").type(AccountType.LOAN).currency("CNY").build();
         when(accounts.findActiveByFamily(1)).thenReturn(List.of(current,carried,empty,loan));
         var currentRow=balance(99L,"1000000");var carriedRow=balance(100L,"2000000");
-        when(facts.load(null).rows()).thenReturn(List.of(currentRow,carriedRow));
+        when(currentFacts.rows()).thenReturn(List.of(currentRow,carriedRow));
         var currentSnapshot=PeriodSnapshot.builder().accountId(99L).periodId(11L).endBalance(new BigDecimal("1000000"))
                 .submittedAt(today.atStartOfDay()).sourceTag("MANUAL").build();
         when(snapshots.findByPeriod(1,11L)).thenReturn(List.of(currentSnapshot));
@@ -163,7 +165,7 @@ class RetirementDataServiceTest {
 
         // 模拟用户另行登记后,下一次只读加载应立即包含新增账面金额。
         var addedRow=balance(101L,"400000");
-        when(facts.load(null).rows()).thenReturn(List.of(currentRow,carriedRow,addedRow));
+        when(currentFacts.rows()).thenReturn(List.of(currentRow,carriedRow,addedRow));
         var addedSnapshot=PeriodSnapshot.builder().accountId(101L).periodId(11L).endBalance(new BigDecimal("400000"))
                 .submittedAt(today.atStartOfDay()).sourceTag("MANUAL").build();
         when(snapshots.findByPeriod(1,11L)).thenReturn(List.of(currentSnapshot,addedSnapshot));
@@ -214,7 +216,7 @@ class RetirementDataServiceTest {
         when(row.endBalanceOrig()).thenReturn(new BigDecimal("500"));when(row.endBalanceBase()).thenReturn(new BigDecimal("500"));when(row.fxToBase()).thenReturn(BigDecimal.ONE);
         var archived=mock(AccountPeriodFact.class);when(archived.periodId()).thenReturn(11L);when(archived.accountId()).thenReturn(98L);
         when(archived.endBalanceBase()).thenReturn(new BigDecimal("1000000"));
-        when(facts.load(null).rows()).thenReturn(List.of(row,archived));
+        when(currentFacts.rows()).thenReturn(List.of(row,archived));
         var household=service.load(1,p,today);
         assertThat(household.selectedAssets()).isEqualByComparingTo("500");
         assertThat(household.sources().householdNetWorth()).isEqualByComparingTo("500");
@@ -237,7 +239,7 @@ class RetirementDataServiceTest {
         when(usd.fxToBase()).thenReturn(new BigDecimal("8"));
         var rows=List.of(balance(91L,"5000"),balance(92L,"-200"),usd,balance(94L,"-9999"),balance(95L,"600"));
         for (var row : rows) when(row.periodStart()).thenReturn(today.withDayOfMonth(1));
-        when(facts.load(null).rows()).thenReturn(rows);
+        when(currentFacts.rows()).thenReturn(rows);
         var missing=service.load(1,p,today);
         assertThat(missing.debt()).isEqualByComparingTo("200");
         assertThat(missing.fundingComplete()).isFalse();
@@ -271,7 +273,8 @@ class RetirementDataServiceTest {
             if(i<13){closed.add(id);points.add(new RetirementSourceMapper.SnapshotPoint(id,99L));}
         }
         var slice=new FactSlice(new FactFilter(1,PeriodType.MONTHLY,today.minusMonths(14),today,true,null,"CNY"),rows,all,14L,closed);
-        when(facts.load(any())).thenReturn(slice);when(facts.cashflowBreakdown(any(),any())).thenReturn(new CashflowBreakdown(BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO));
+        when(facts.loadCurrentGoalFacts(1L,today,37,true)).thenReturn(slice);
+        when(facts.cashflowBreakdown(any(),any())).thenReturn(new CashflowBreakdown(BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO));
         when(source.snapshots(eq(1L),any())).thenReturn(points);
         assertThat(service.load(1,p,today).sources().investment().percent()).isZero();
         points.remove(new RetirementSourceMapper.SnapshotPoint(12L,99L));
