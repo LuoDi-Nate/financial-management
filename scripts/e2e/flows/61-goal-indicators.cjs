@@ -354,13 +354,20 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   await ui.click('[data-retire-save]','保存退休净额口径');
   await ui.page.waitForURL(`**/goals/${state.goal}/retirement`);
   await ui.assert((await ui.page.locator('[data-retire-value=assets]').innerText()).includes('9,600,000.00'),'净可支用资金扣除全部负债一次');
-  db.raw(`INSERT INTO period_snapshot(period_id,account_id,end_balance,submitted_by,source_tag)
-    SELECT p.id,a.id,600000,${state.member},'MANUAL' FROM period p JOIN account a ON a.family_id=p.family_id
-    WHERE p.family_id=${state.family} AND p.period_start=DATE_SUB('${current}',INTERVAL 1 MONTH) AND a.type='FUTURES'`);
   const updateFutures = balance => db.raw(`UPDATE period_snapshot s JOIN period p ON p.id=s.period_id
     JOIN account a ON a.id=s.account_id SET s.end_balance=${balance}
     WHERE p.family_id=${state.family} AND p.status='OPEN' AND a.type='FUTURES'`);
+  // Reproduce the snapshot and valuation event that an automatic refresh writes together.
   updateFutures(900000);
+  db.raw(`INSERT INTO stock_valuation_event(family_id,account_id,period_id,prev_balance,new_balance,delta,trigger_kind,source_tag)
+    SELECT p.family_id,a.id,p.id,600000,900000,300000,'CRON','SYNC_FUTURES'
+    FROM period p JOIN account a ON a.family_id=p.family_id
+    WHERE p.family_id=${state.family} AND p.status='OPEN' AND a.type='FUTURES'`);
+  await ui.goto('/dashboard');
+  await ui.assert((await returnCard.innerText()).includes('210.0% / 7.0%'),'新期货账户首期已有自动估值事件时，已入账盈亏进入目标收益');
+  db.raw(`INSERT INTO period_snapshot(period_id,account_id,end_balance,submitted_by,source_tag)
+    SELECT p.id,a.id,600000,${state.member},'MANUAL' FROM period p JOIN account a ON a.family_id=p.family_id
+    WHERE p.family_id=${state.family} AND p.period_start=DATE_SUB('${current}',INTERVAL 1 MONTH) AND a.type='FUTURES'`);
   await ui.goto('/dashboard');
   await ui.assert((await returnCard.innerText()).includes('175.0% / 7.0%'),'已有期初余额的期货估值进入当期累计收益');
   updateFutures(1260000);
@@ -387,6 +394,7 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
 },async cleanup(ui,report){
   if(!state.family)return;const f=state.family;
   db.raw(`DELETE FROM llm_prompt_record WHERE family_id=${f};DELETE FROM llm_system_prompt WHERE family_id=${f}`);
+  db.raw(`DELETE FROM stock_valuation_event WHERE family_id=${f}`);
   db.raw(`DELETE FROM goal_ai_report WHERE goal_id IN(SELECT id FROM family_goal WHERE family_id=${f});DELETE FROM goal_account WHERE goal_id IN(SELECT id FROM family_goal WHERE family_id=${f});DELETE FROM retirement_plan WHERE family_id=${f};DELETE FROM family_goal WHERE family_id=${f};DELETE FROM audit_log WHERE family_id=${f};
     DELETE c FROM cash_flow c JOIN period p ON p.id=c.period_id WHERE p.family_id=${f};DELETE s FROM period_snapshot s JOIN period p ON p.id=s.period_id WHERE p.family_id=${f};DELETE t FROM snapshot_todo t JOIN period p ON p.id=t.period_id WHERE p.family_id=${f};DELETE FROM period_member_cashflow WHERE family_id=${f};DELETE c FROM period_member_completion c JOIN period p ON p.id=c.period_id WHERE p.family_id=${f};DELETE a FROM period_account_attr a JOIN period p ON p.id=a.period_id WHERE p.family_id=${f};DELETE g FROM period_account_group g JOIN period p ON p.id=g.period_id WHERE p.family_id=${f};DELETE FROM fx_rate WHERE family_id=${f};DELETE FROM period WHERE family_id=${f};DELETE FROM account WHERE family_id=${f};DELETE FROM family_runtime_config WHERE family_id=${f};DELETE FROM persistent_logins WHERE username=${q(state.username)};DELETE FROM member WHERE family_id=${f};DELETE FROM family WHERE id=${f}`);
   report.info('目标隔离家庭与全部样本已清理');state.family=null;
