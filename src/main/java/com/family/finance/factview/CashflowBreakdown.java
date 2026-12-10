@@ -9,4 +9,9 @@ import java.math.BigDecimal;
  * 只是把净额拆成毛收入、毛支出两分量,故 {@code income − expense == netInflow} 天然成立、
  * 且与 KPI 的人赚(lastNetInflow)同口径(避免卡片上「收入−支出」对不上人赚)。</p>
  */
-public record CashflowBreakdown(BigDecimal income, BigDecimal expense, BigDecimal netInflow) {}
+public record CashflowBreakdown(BigDecimal income, BigDecimal expense, BigDecimal netInflow,
+                                boolean incomeIncludesAdjustments, boolean expenseIncludesAdjustments) {
+    public CashflowBreakdown(BigDecimal income, BigDecimal expense, BigDecimal netInflow) {
+        this(income, expense, netInflow, false, false);
+    }
+}

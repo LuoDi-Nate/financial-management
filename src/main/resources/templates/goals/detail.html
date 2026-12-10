@@ -72,7 +72,7 @@
                     col=${st == 'BEHIND'} ? 'var(--rust)' : (${st == 'AHEAD' or st == 'ACHIEVED'} ? 'var(--forest)' : 'var(--brass-deep)')">
     <div class="flex items-center gap-2 mb-3 flex-wrap">
       <span class="font-mono text-[10px] tracking-[0.18em] uppercase text-brass-deep">CUSTOM · 自定义追踪</span>
-      <span class="pill text-[9px]" th:text="${progress.metric != null} ? ${progress.metric.label()} : '金额合计'">金额合计</span>
+      <span class="pill text-[9px]" th:text="${progress.returnBasis()!=null ? progress.returnBasis().label() : progress.metric.label()}">金额合计</span>
       <span class="pill text-[9px]" th:text="${progress.accountCount == 0} ? '全家口径' : ('绑定 ' + ${progress.accountCount} + ' 账户')">全家口径</span>
       <span class="pill text-[9px]" th:switch="${st}" th:style="'color:' + ${col} + ';border-color:' + ${col}">
         <span th:case="'BEHIND'">进度落后</span><span th:case="'AHEAD'">进度良好</span>
@@ -84,13 +84,17 @@
     <p th:if="${goal.description != null and !goal.description.isBlank()}" class="text-sm text-ink-soft mb-4 break-words" th:text="${goal.description}">目标描述</p>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 mb-4 mt-4">
       <div>
-        <div class="font-mono text-[10px] uppercase text-ink-subtle mb-1">当前 / 目标</div>
+        <div class="font-mono text-[10px] uppercase text-ink-subtle mb-1"
+             th:text="${progress.returnBasis()!=null ? progress.returnBasis().label()+' / 年度目标' : '当前 / 目标'}">当前 / 目标</div>
         <div class="font-display text-2xl sm:text-3xl tnum" data-priv
-             th:text="${progress.isRate()} ? (${progress.pv} + '% / ' + ${progress.target} + '%') : ('¥' + ${#numbers.formatInteger(progress.pv,0,'COMMA')} + ' / ¥' + (${progress.target != null} ? ${#numbers.formatInteger(progress.target,0,'COMMA')} : '—'))">—</div>
+             th:text="${progress.isRate()} ? (${progress.pv == null ? '—' : progress.pv + '%'} + ' / ' + ${progress.target} + '%') : ('¥' + ${#numbers.formatInteger(progress.pv,0,'COMMA')} + ' / ¥' + (${progress.target != null} ? ${#numbers.formatInteger(progress.target,0,'COMMA')} : '—'))">—</div>
+        <p class="text-xs text-ink-subtle mt-1" th:if="${progress.returnBasis()!=null}"
+           th:text="${progress.returnBasis().asOfLabel()}"></p>
       </div>
       <div>
         <div class="font-mono text-[10px] uppercase text-ink-subtle mb-1">达标率</div>
-        <div class="font-display text-2xl sm:text-3xl tnum" th:style="'color:' + ${col}" th:text="${progress.progressPct} + '%'">75%</div>
+        <div class="font-display text-2xl sm:text-3xl tnum" th:style="'color:' + ${col}"
+             th:text="${progress.progressAvailable() ? progress.progressPct+'%' : '—'}">75%</div>
       </div>
       <div th:if="${progress.daysLeft != null}">
         <div class="font-mono text-[10px] uppercase text-ink-subtle mb-1">倒计时</div>
@@ -101,14 +105,15 @@
         <div class="font-display text-xl sm:text-2xl tnum" th:text="${progress.timePctInt()} + '%'">60%</div>
       </div>
     </div>
-    <div class="w-full bg-rule-soft h-2.5 rounded-full overflow-hidden mb-1">
+    <div class="w-full bg-rule-soft h-2.5 rounded-full overflow-hidden mb-1" th:if="${progress.progressAvailable()}">
       <div class="h-2.5 rounded-full" th:style="'background:' + ${col} + ';width:' + (${progress.progressPct} > 100 ? 100 : ${progress.progressPct}) + '%'"></div>
     </div>
     <p class="text-sm mt-3" th:switch="${st}" th:style="'color:' + ${col}">
       <span th:case="'BEHIND'">达标率落后时间进度,按当前节奏偏慢,需加把劲。</span>
       <span th:case="'AHEAD'">达标率领先时间进度,进度良好。</span>
       <span th:case="'ACHIEVED'">已达成目标。</span>
-      <span th:case="*" class="text-ink-soft" th:text="${progress.isRate()} ? '收益率型 · 仅倒计时,不做时间落后判定(累计非线性)。' : '长期追踪,不设期限。'">追踪中</span>
+      <span th:case="*" class="text-ink-soft"
+            th:text="${progress.returnBasis()!=null and !progress.progressAvailable() ? progress.progressLabel() : (progress.isRate() ? '收益目标追踪中' : '长期追踪,不设期限。')}">追踪中</span>
     </p>
   </section>
 

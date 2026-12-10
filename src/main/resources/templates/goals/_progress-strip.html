@@ -42,7 +42,8 @@
             <div class="flex items-center gap-1">
               <span class="text-sm text-ink truncate group-hover:text-brass-deep transition" th:text="${gp.goal.name}">退休</span>
               <th:block th:insert="~{goals/_progress-strip :: summary(${gp.summary(goalsHistoricalReport != true)})}"/>
-              <span class="font-mono text-xs text-ink-subtle ml-auto" style="max-width:50%;text-align:right" th:text="${gp.progressLabel()}">57.0%</span>
+              <span class="font-mono text-xs text-ink-subtle ml-auto break-words" style="max-width:50%;text-align:right"
+                    th:text="${gp.returnBasis()!=null and gp.progressAvailable() ? '达标 '+gp.progressLabel() : gp.progressLabel()}">57.0%</span>
             </div>
             <div th:if="${gp.progressAvailable()}" class="w-full bg-card-soft h-1.5 mt-1 overflow-hidden" data-goal-strip-axis>
               <div class="h-full bg-brass-deep"
@@ -51,7 +52,9 @@
             <!-- 当前/目标在左,预计时间在右;窄屏换行后仍贴进度轴右缘。 -->
             <div class="flex items-baseline justify-between gap-x-2 flex-wrap mt-0.5 font-mono text-[9px] text-ink-subtle"
                  th:with="showCashflowDate=${goalsHistoricalReport != true and gp.forecast!=null and gp.forecast.supported()}">
+              <span th:if="${!gp.currentValueLabel().isEmpty()}" th:text="${gp.currentValueLabel()}"></span>
               <span data-priv th:text="${gp.currentDisp()} + ' / ' + ${gp.targetDisp()}">15/50万</span>
+              <span th:if="${gp.returnBasis()!=null}" th:text="${gp.returnBasis().asOfLabel()}"></span>
               <span th:if="${showCashflowDate}" class="ml-auto text-right" data-estimate-dashboard
                     title="按当前月结余估算达成时间"
                     th:text="${gp.forecast.result().state().name() == 'READY' ? '预计 '+gp.forecast.dateLabel() : gp.forecast.dateLabel()}"></span>

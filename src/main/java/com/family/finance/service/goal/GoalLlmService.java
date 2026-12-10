@@ -250,6 +250,13 @@ public class GoalLlmService {
                 + "\n金额币种=" + p.retirement().plan().getBaseCurrency() + "。仅解释系统结果,不计算、不补全参数,不承诺退休安全。";
         // v0.16 · 自定义追踪目标:按指标 / 当前·目标 / 达标率 / 倒计时 / pace 组 prompt(预设仍走下方)
         if (goal.getGoalType() == GoalType.CUSTOM) {
+            if (p.returnBasis() != null) {
+                var basis = p.returnBasis();
+                return "目标:" + goal.getName() + "\n" + basis.scope() + " · " + basis.asOfLabel()
+                        + "\n" + basis.label() + " " + p.currentDisp() + " / 年度目标 " + p.targetDisp()
+                        + "\n达标进度:" + p.progressLabel()
+                        + "\n只解释系统提供的收益口径和进度。";
+            }
             String unit = p.isRate() ? "%" : "元";
             String metricLabel = p.metric() != null ? p.metric().label() : "金额";
             String timeInfo = p.daysLeft() != null ? ("还剩 " + p.daysLeft() + " 天") : "长期(不设期限)";

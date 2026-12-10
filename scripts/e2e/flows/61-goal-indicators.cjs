@@ -318,6 +318,35 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   });
   await ui.goto('/goals/new/custom');await ui.page.fill('[name=name]','合成收益率目标');await ui.page.check('[name=metric][value=RETURN_XIRR]');await ui.page.fill('[name=targetValue]','7');await ui.page.locator('button[type=submit]').click();await ui.page.waitForLoadState('networkidle');
   await ui.assert(await ui.page.locator('[data-goal-estimate-result]').count()===0,'收益率目标不伪造结余达成日期');
+  const returnGoal = db.num(`SELECT id FROM family_goal WHERE family_id=${state.family} AND metric='RETURN_XIRR'`);
+  // The open-month valuation is already much higher. Established returns still end at last month's close.
+  const cutoff = db.one(`SELECT MAX(period_end) FROM period WHERE family_id=${state.family} AND status='CLOSED'`);
+  await ui.goto('/dashboard');
+  const returnCard = ui.page.locator('[data-goal-strip-card]').filter({has:ui.page.locator(`a[href="/goals/${returnGoal}"]`)});
+  const returns = await returnCard.innerText();
+  await ui.assert(returns.includes('累计收益') && returns.includes('截至 '+cutoff) &&
+    returns.includes('0.0% / 7.0%') && returns.includes('未满一年'),'仪表盘显示已定稿累计收益、年度目标与截止日');
+  await ui.assert(await returnCard.locator('[data-goal-strip-axis]').count()===0,'短期累计不对比年度目标进度');
+  await returnCard.locator(`a[href="/goals/${returnGoal}"]`).click();
+  await ui.assert((await ui.page.locator('main').innerText()).includes('累计收益 / 年度目标'),'收益目标详情标明实际口径');
+  await ui.goto('/goals');
+  await ui.assert((await ui.page.locator(`a[href="/goals/${returnGoal}"]`).innerText()).includes('截至 '+cutoff),'目标列表显示相同收益截止日');
+  // Add a futures snapshot after saving the goal to check that the all-family scope follows it.
+  db.raw(`INSERT INTO account(family_id,display_name,type,currency) VALUES(${state.family},'合成期货','FUTURES','CNY')`);
+  db.raw(`INSERT INTO period_snapshot(period_id,account_id,end_balance,submitted_by,source_tag)
+    SELECT p.id,a.id,600000,${state.member},'SYNC_FUTURES' FROM period p JOIN account a ON a.family_id=p.family_id
+    WHERE p.family_id=${state.family} AND p.status='OPEN' AND a.type='FUTURES'`);
+  await ui.goto('/dashboard');
+  await ui.assert((await ui.page.locator('.kpi-card').filter({hasText:'净资产'}).locator('.kpi-value').first().innerText()).includes('9,600,000'),
+    '仪表盘净资产纳入期货账面权益');
+  await ui.page.locator(`[data-goal-strip-card] a[href="/goals/${state.goal}"]`).click();
+  await ui.assert((await ui.page.locator('[data-retire-value=assets]').innerText()).includes('11,600,000.00'),'已保存的全家退休计划纳入新增期货权益');
+  await ui.assert((await ui.page.locator('[data-retire-value=net-worth]').innerText()).includes('9,600,000.00'),'退休全家净资产与仪表盘一致');
+  await ui.goto(`/goals/${state.goal}/retirement?tab=plan`);
+  await ui.click('#retire-scope > summary','打开家庭资金范围');
+  await ui.choose('fundingScope','FAMILY_FINANCIAL_NET');
+  await ui.page.waitForFunction(()=>document.querySelector('[data-retire-value=assets]')?.textContent.includes('9,600,000.00'));
+  await ui.assert((await ui.page.locator('[data-retire-value=assets]').innerText()).includes('9,600,000.00'),'净可支用资金扣除全部负债一次');
   await ui.assert(db.num(`SELECT COUNT(*) FROM llm_prompt_record WHERE family_id=${state.family}`)===0,'本流程没有模型准备/调用');
   await insights(ui);
   await login(ui.page,USER);

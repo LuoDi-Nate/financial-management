@@ -190,7 +190,7 @@
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 mt-4 pt-4 border-t border-rule-soft">
               <th:block th:replace="~{goals/_detail-metrics :: metric('每月生活费 X', ${money.amount(r.monthlyExpense())}, 'expense', false)}"></th:block>
               <th:block th:replace="~{goals/_detail-metrics :: metric('本金可支持月生活费', ${money.amount(r.supportedExpense())}, null, false)}"></th:block>
-              <th:block th:replace="~{goals/_detail-metrics :: metric('全家净资产', ${money.amount(view.data().sources().householdNetWorth())}, null, false)}"></th:block>
+              <th:block th:replace="~{goals/_detail-metrics :: metric('全家净资产', ${money.amount(view.data().sources().householdNetWorth())}, 'net-worth', false)}"></th:block>
               <th:block th:replace="~{goals/_detail-metrics :: metric('预留后生息本金 P', ${money.amount(r.principal())}, 'principal', false)}"></th:block>
             </div>
             <p th:if="${view.usesPlanningReturn()}" data-retire-return-basis class="text-xs text-brass-deep mt-4" th:text="${view.returnBasis()}"></p>
@@ -517,7 +517,7 @@
                   </th:block>
                 </div>
                 <p class="retire-field-hint">
-                  两种全家口径都随新增金融账户更新。自住房、保单与其他实物不在默认范围内。
+                  两种全家口径都随新增金融账户更新。期货按账户权益计入。全家净资产包含自住房、保单等其他账户。
                 </p>
                 <p class="retire-field-hint">保存的是参与账户与计算方式。余额、支出、收益和汇率在每次演算时读取,数据待补齐不影响保存。</p>
                 <details

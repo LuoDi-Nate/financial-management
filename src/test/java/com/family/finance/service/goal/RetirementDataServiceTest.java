@@ -98,6 +98,7 @@ class RetirementDataServiceTest {
     }
     @Test void assetEligibilityDoesNotIncludeHomeOrInsurance() {
         assertThat(RetirementDataService.eligible(AccountType.CASH)).isTrue(); assertThat(RetirementDataService.eligible(AccountType.FUND)).isTrue();
+        assertThat(RetirementDataService.eligible(AccountType.FUTURES)).isTrue();
         assertThat(RetirementDataService.eligible(AccountType.PROPERTY)).isFalse(); assertThat(RetirementDataService.eligible(AccountType.INSURANCE)).isFalse();
     }
     @Test void openPeriodUsesCarriedBalanceWithoutBecomingAConfigurationOrRuntimeError() {
@@ -229,11 +230,12 @@ class RetirementDataServiceTest {
         var cash=Account.builder().id(91L).familyId(1L).displayName("现金").type(AccountType.CASH).currency("CNY").build();
         var loan=Account.builder().id(92L).familyId(1L).displayName("人民币贷款").type(AccountType.LOAN).currency("CNY").build();
         var foreign=Account.builder().id(93L).familyId(1L).displayName("外币贷款").type(AccountType.LOAN).currency("USD").build();
-        when(accounts.findActiveByFamily(1)).thenReturn(List.of(cash,loan,foreign));
+        var futures=Account.builder().id(95L).familyId(1L).displayName("期货账户").type(AccountType.FUTURES).currency("CNY").build();
+        when(accounts.findActiveByFamily(1)).thenReturn(List.of(cash,loan,foreign,futures));
         var usd=balance(93L,"-100");
         when(usd.endBalanceBase()).thenReturn(new BigDecimal("-800"));
         when(usd.fxToBase()).thenReturn(new BigDecimal("8"));
-        var rows=List.of(balance(91L,"5000"),balance(92L,"-200"),usd,balance(94L,"-9999"));
+        var rows=List.of(balance(91L,"5000"),balance(92L,"-200"),usd,balance(94L,"-9999"),balance(95L,"600"));
         for (var row : rows) when(row.periodStart()).thenReturn(today.withDayOfMonth(1));
         when(facts.load(null).rows()).thenReturn(rows);
         var missing=service.load(1,p,today);
@@ -244,7 +246,9 @@ class RetirementDataServiceTest {
         when(rates.findRatesAsOf(1,today)).thenReturn(List.of(FxRate.builder().baseCurrency("CNY")
                 .quoteCurrency("USD").rate(new BigDecimal("0.125")).periodStart(today.withDayOfMonth(1)).build()));
         var complete=service.load(1,p,today);
-        assertThat(complete.selectedAssets()).isEqualByComparingTo("5000");
+        assertThat(complete.selectedAssets()).isEqualByComparingTo("5600");
+        assertThat(complete.sources().householdNetWorth()).isEqualByComparingTo("4600");
+        assertThat(complete.sources().accountIds()).containsExactlyInAnyOrder(91L,95L);
         assertThat(complete.debt()).isEqualByComparingTo("1000");
         assertThat(complete.fundingComplete()).isTrue();
         when(usd.endBalanceOrig()).thenReturn(BigDecimal.ZERO);

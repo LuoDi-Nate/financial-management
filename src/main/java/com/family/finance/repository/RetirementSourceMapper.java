@@ -1,6 +1,7 @@
 package com.family.finance.repository;
 
 import org.apache.ibatis.annotations.*;
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.time.LocalDate;
@@ -33,6 +34,24 @@ public interface RetirementSourceMapper {
         </script>
         """)
     List<SnapshotPoint> snapshots(@Param("familyId") long familyId,@Param("ids") Collection<Long> ids);
+
+    record CashAdjustment(Long periodId, Long accountId, BigDecimal income, BigDecimal expense) { }
+
+    @Select("""
+        <script>
+        SELECT c.period_id AS periodId, c.account_id AS accountId,
+               SUM(CASE WHEN c.kind='INCOME' THEN c.amount ELSE 0 END) AS income,
+               SUM(CASE WHEN c.kind='EXPENSE' THEN c.amount ELSE 0 END) AS expense
+          FROM cash_flow c JOIN period p ON p.id=c.period_id
+          JOIN account a ON a.id=c.account_id AND a.family_id=p.family_id
+         WHERE p.family_id=#{familyId} AND c.deleted_at IS NULL AND c.affects_balance=1
+           AND c.is_adjustment=1 AND c.period_id IN
+           <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+         GROUP BY c.period_id, c.account_id
+        </script>
+        """)
+    List<CashAdjustment> cashAdjustments(@Param("familyId") long familyId, @Param("ids") Collection<Long> ids);
+
     record Presence(Long periodId, int incomeFields, int expenseFields, int incomeRows, int completedMembers, int requiredMembers) { }
     @Select("""
         <script>

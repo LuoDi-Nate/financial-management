@@ -96,14 +96,17 @@ public class GoalProgressService {
         Set<Long> accountIds = new HashSet<>(goalAccountMapper.findAccountIds(familyId, goal.getId()));
         GoalMetric metric = goal.metricOrDefault();
         GoalComparator cmp = goal.comparatorOrDefault();
-        BigDecimal pv = metricEvaluator.current(familyId, metric, accountIds);
+        var reading = metricEvaluator.evaluate(familyId, metric, accountIds);
+        BigDecimal pv = reading.value();
         BigDecimal target = goal.getTargetValue();
         LocalDate created = goal.getCreatedAt() == null ? LocalDate.now() : goal.getCreatedAt().toLocalDate();
         LocalDate deadline = goal.timeModeOrDefault() == TimeMode.DEADLINE ? goal.getTargetDate() : null;
         GoalPaceCalculator.Pace pace = GoalPaceCalculator.compute(
-            metric, cmp, pv, target, null, created, deadline, LocalDate.now());
+            metric, cmp, reading.returnBasis() == null || reading.returnBasis().annualized() ? pv : null,
+            target, null, created, deadline, LocalDate.now());
         BigDecimal progress = pace.attainPct() == null ? BigDecimal.ZERO : pace.attainPct();
-        return GoalProgress.custom(goal, null, pv, target, progress, pace, accountIds.size());
+        return new GoalProgress(goal, null, pv, target, progress, null, null, metric, cmp,
+                goal.timeModeOrDefault(), pace, accountIds.size(), null, null, reading.returnBasis());
     }
 
     public List<GoalProgress> computeAll(long familyId) {
@@ -195,8 +198,15 @@ public class GoalProgressService {
         GoalPaceCalculator.Pace pace,
         int accountCount,
         RetirementPlanService.View retirement,
-        GoalForecastService.View forecast
+        GoalForecastService.View forecast,
+        GoalMetricEvaluator.ReturnBasis returnBasis
     ) {
+        public GoalProgress(Goal goal, GoalParams params, BigDecimal pv, BigDecimal target, BigDecimal progress,
+                            BigDecimal monthlyContribution, GoalProjector.ScenarioResult scenarios, GoalMetric metric,
+                            GoalComparator comparator, TimeMode timeMode, GoalPaceCalculator.Pace pace, int accountCount,
+                            RetirementPlanService.View retirement, GoalForecastService.View forecast) {
+            this(goal,params,pv,target,progress,monthlyContribution,scenarios,metric,comparator,timeMode,pace,accountCount,retirement,forecast,null);
+        }
         public GoalProgress(Goal goal, GoalParams params, BigDecimal pv, BigDecimal target, BigDecimal progress,
                             BigDecimal monthlyContribution, GoalProjector.ScenarioResult scenarios, GoalMetric metric,
                             GoalComparator comparator, TimeMode timeMode, GoalPaceCalculator.Pace pace, int accountCount,
@@ -204,7 +214,7 @@ public class GoalProgressService {
             this(goal,params,pv,target,progress,monthlyContribution,scenarios,metric,comparator,timeMode,pace,accountCount,retirement,null);
         }
         public GoalProgress withForecast(GoalForecastService.View view) {
-            return new GoalProgress(goal,params,pv,target,progress,monthlyContribution,scenarios,metric,comparator,timeMode,pace,accountCount,retirement,view);
+            return new GoalProgress(goal,params,pv,target,progress,monthlyContribution,scenarios,metric,comparator,timeMode,pace,accountCount,retirement,view,returnBasis);
         }
         public List<com.family.finance.domain.goal.GoalIndicator> indicators() { return forecast==null?List.of():forecast.indicators(); }
         public GoalProgressSummary summary(boolean includeForecast) { return GoalProgressSummary.from(this,includeForecast); }
@@ -228,13 +238,6 @@ public class GoalProgressService {
             return new GoalProgress(g, p, pv, target, progress, contrib, sc,
                 g.metricOrDefault(), g.comparatorOrDefault(), g.timeModeOrDefault(), null, 0);
         }
-        /** 自定义追踪 · 有 pace/倒计时,无三情景。 */
-        static GoalProgress custom(Goal g, GoalParams p, BigDecimal pv, BigDecimal target, BigDecimal progress,
-                                   GoalPaceCalculator.Pace pace, int accountCount) {
-            return new GoalProgress(g, p, pv, target, progress, null, null,
-                g.metricOrDefault(), g.comparatorOrDefault(), g.timeModeOrDefault(), pace, accountCount);
-        }
-
         public boolean targetReached() {
             if (retirement != null) return retirement.result().reached();
             if (pace != null) return pace.status() == GoalPaceCalculator.Status.ACHIEVED;
@@ -252,11 +255,15 @@ public class GoalProgressService {
         // ── v0.16 视图辅助 ──
         public boolean isCustom() { return goal.getGoalType() == GoalType.CUSTOM; }
         public boolean isNewRetirement() { return retirement != null; }
-        public boolean progressAvailable() { return retirement==null || retirement.result().coverage()!=null; }
+        public boolean progressAvailable() {
+            if (returnBasis != null) return pv != null && returnBasis.annualized();
+            return retirement == null || retirement.result().coverage() != null;
+        }
         public String configurationLabel() {
             return retirement==null ? "" : retirement.configurationComplete()?"配置已完成":"配置需调整";
         }
         public String progressLabel() {
+            if (returnBasis != null && !progressAvailable()) return pv == null ? "暂无收益数据" : "未满一年";
             if (retirement != null && retirement.result().coverage() == null)
                 return retirement.result().message();
             return progressPct().setScale(1, java.math.RoundingMode.HALF_EVEN).toPlainString() + "%";
@@ -271,6 +278,11 @@ public class GoalProgressService {
         }
         /** 条带用:当前值紧凑显示(收益率→N%;金额→N.N万)。 */
         public String currentDisp() { return compactVal(pv); }
+        public String currentValueLabel() {
+            if (returnBasis != null) return returnBasis.label();
+            if (retirement != null && retirement.result().netFunding()) return "净可支用资金";
+            return "";
+        }
         /** 条带用:目标值紧凑显示。 */
         public String targetDisp() { return compactVal(target); }
         private String compactVal(BigDecimal v) {

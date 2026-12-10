@@ -216,10 +216,12 @@ public class FactViewServiceImpl implements FactViewService {
         }
         // v0.12 FR-142 · 收入/支出各自决定来源(与 pmcFirstNetInflow 同源同分支):
         // 收入 = PMC 手填(历史)优先否则 cash_flow 汇总(新账期收入侧录入);支出 = PMC 优先否则 cash_flow。
-        BigDecimal income = netInflowIncome(slice, periodId);
-        BigDecimal expense = netInflowExpense(slice, periodId);
+        var pmc = pmcAggregate(slice, periodId);
+        var ledger = ledgerExpense(slice, periodId);
+        BigDecimal income = netInflowIncome(slice, periodId, pmc);
+        BigDecimal expense = netInflowExpense(slice, periodId, ledger);
         BigDecimal net = income.subtract(expense).setScale(2, RoundingMode.HALF_EVEN);
-        return new CashflowBreakdown(income, expense, net);
+        return new CashflowBreakdown(income, expense, net, !usesReportedIncome(pmc), !ledger.filled());
     }
 
     /**
@@ -275,11 +277,18 @@ public class FactViewServiceImpl implements FactViewService {
      */
     private BigDecimal netInflowIncome(FactSlice slice, Long periodId) {
         // v1.12 FR-352 · 改走 pmcAggregate:缓存里没有就一次批量取回整个切片的账期(取数口径不变)
-        var pmc = pmcAggregate(slice, periodId);
-        if (pmc != null && pmc.totalIncome() != null && pmc.totalIncome().signum() > 0) {
+        return netInflowIncome(slice, periodId, pmcAggregate(slice, periodId));
+    }
+
+    private BigDecimal netInflowIncome(FactSlice slice, Long periodId, PeriodMemberCashflowMapper.SinglePeriodAggregate pmc) {
+        if (usesReportedIncome(pmc)) {
             return pmc.totalIncome().multiply(baseToViewFactor(slice)).setScale(2, RoundingMode.HALF_EVEN);
         }
         return periodIncome(slice, periodId);
+    }
+
+    private static boolean usesReportedIncome(PeriodMemberCashflowMapper.SinglePeriodAggregate pmc) {
+        return pmc != null && pmc.totalIncome() != null && pmc.totalIncome().signum() > 0;
     }
 
     /** v0.12 · 支出侧口径不变:PMC 手填支出优先,否则回退 cash_flow。 */
@@ -295,7 +304,11 @@ public class FactViewServiceImpl implements FactViewService {
      */
     private BigDecimal netInflowExpense(FactSlice slice, Long periodId) {
         // v1.12 FR-352 · 改走 ledgerExpense:同上,byPeriod → 一次 byPeriods(同一口径服务、同一方法族)
-        var pe = ledgerExpense(slice, periodId);
+        return netInflowExpense(slice, periodId, ledgerExpense(slice, periodId));
+    }
+
+    private BigDecimal netInflowExpense(FactSlice slice, Long periodId,
+                                        com.family.finance.service.expense.ExpenseLedgerService.PeriodExpense pe) {
         if (pe.filled()) {
             return pe.amountBase().multiply(baseToViewFactor(slice)).setScale(2, RoundingMode.HALF_EVEN);
         }
@@ -544,9 +557,15 @@ public class FactViewServiceImpl implements FactViewService {
     public BigDecimal familyTwr(FactSlice slice) {
         // v1.6.30 · 同 familyXirr:只用已关账期,进行中的期不参与分段收益率连乘。
         List<Long> ids = slice.returnPeriodIds();
-        if (ids.size() < 2) {
-            return null;
-        }
+        return TwrCalculator.annualizedOrCumulative(familyTwrPoints(slice, ids), ids.size() - 1);
+    }
+
+    @Override
+    public BigDecimal cumulativeFamilyTwr(FactSlice slice, List<Long> periodIds) {
+        return TwrCalculator.cumulative(familyTwrPoints(slice, periodIds)).orElse(null);
+    }
+
+    private List<TwrCalculator.TwrPoint> familyTwrPoints(FactSlice slice, List<Long> ids) {
         List<TwrCalculator.TwrPoint> points = new ArrayList<>();
         for (int i = 1; i < ids.size(); i++) {
             Long previous = ids.get(i - 1);
@@ -560,7 +579,7 @@ public class FactViewServiceImpl implements FactViewService {
                             .add(openingBaseline(slice, current))
             ));
         }
-        return TwrCalculator.annualizedOrCumulative(points, points.size());
+        return points;
     }
 
     @Override

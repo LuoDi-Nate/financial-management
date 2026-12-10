@@ -187,10 +187,14 @@ public class RetirementDataService {
                     .filter(rate->rate.getPeriodStart()!=null && !rate.getPeriodStart().isAfter(row.periodStart())).toList()));
             Set<RetirementSourceMapper.SnapshotPoint> actualSnapshots=slice.closedPeriodIds().isEmpty()?Set.of():
                     new HashSet<>(sources.snapshots(familyId,slice.closedPeriodIds()));
+            var adjustments = slice.closedPeriodIds().isEmpty() ? Map.<RetirementSourceMapper.SnapshotPoint, RetirementSourceMapper.CashAdjustment>of()
+                    : sources.cashAdjustments(familyId, slice.closedPeriodIds()).stream().collect(Collectors.toMap(
+                            adj -> new RetirementSourceMapper.SnapshotPoint(adj.periodId(), adj.accountId()), adj -> adj));
             RetirementRateSources.Rate investment=!monthlyPeriods?RetirementRateSources.Rate.missing("周账期不能冒充月度投资年回报")
                     :assetRows.stream().anyMatch(v->v.selected()&&!v.eligible())?RetirementRateSources.Rate.missing("资金范围含非金融资产,请自行核对长期回报")
                     :RetirementRateSources.investment(history,selected,today,id->facts.cashflowBreakdown(history,id),row->
-                        row.fxToBase()!=null && actualSnapshots.contains(new RetirementSourceMapper.SnapshotPoint(row.periodId(),row.accountId())));
+                        row.fxToBase()!=null && actualSnapshots.contains(new RetirementSourceMapper.SnapshotPoint(row.periodId(),row.accountId())),
+                        adjustments);
             BigDecimal originalAverage=null,includedAverage=null,removedAverage=null,nonConsumption=null;
             if(householdCashflow!=null) {
                 var allReport=householdCashflow.reportSavings(new FactSlice(slice.filter(),slice.rows(),ids,ids.isEmpty()?null:ids.getLast(),ids),12);
@@ -213,8 +217,7 @@ public class RetirementDataService {
     }
 
     public static boolean eligible(AccountType type) {
-        return java.util.EnumSet.of(AccountType.CASH,AccountType.STOCK,AccountType.FUND,
-                AccountType.WEALTH,AccountType.CRYPTO,AccountType.METAL).contains(type);
+        return type == AccountType.CASH || type.isInvestment();
     }
 
     /** 只用数据库已有的、截止日期前的汇率;无来源返回 null,不会出网或写入。 */

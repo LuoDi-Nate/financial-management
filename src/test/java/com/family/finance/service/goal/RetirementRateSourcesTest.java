@@ -2,6 +2,8 @@ package com.family.finance.service.goal;
 
 import com.family.finance.domain.macro.MacroBenchmark;
 import com.family.finance.factview.*;
+import com.family.finance.repository.RetirementSourceMapper.CashAdjustment;
+import com.family.finance.repository.RetirementSourceMapper.SnapshotPoint;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.*;
@@ -76,6 +78,28 @@ class RetirementRateSourcesTest {
         var r=RetirementRateSources.investment(history(13,"1"),Set.of(1L),today,id->new CashflowBreakdown(bd("10"),BigDecimal.ZERO,bd("10")),f->true);
         assertThat(r.percent()).isNull();assertThat(r.problem()).contains("未分配到账户");
     }
+    @Test void cashWithdrawalIsCapitalEvenWhenExcludedFromHouseholdSpending() {
+        var slice = history(13,"0");
+        var latest = rows.getLast();
+        when(latest.expenseOrig()).thenReturn(bd("25"));
+        when(latest.expenseBase()).thenReturn(bd("25"));
+        when(latest.endBalanceBase()).thenReturn(bd("75"));
+        when(latest.fxToBase()).thenReturn(BigDecimal.ONE);
+        var adjustments = Map.of(new SnapshotPoint(13L,1L),new CashAdjustment(13L,1L,BigDecimal.ZERO,bd("25")));
+        var known = RetirementRateSources.investment(slice,Set.of(1L),today,
+                id -> new CashflowBreakdown(BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO), f -> true, adjustments);
+        assertThat(known.percent()).isZero();
+        assertThat(known.samples().getLast().external()).isEqualByComparingTo("-25");
+        var total = RetirementRateSources.investment(slice,Set.of(1L),today,
+                id -> new CashflowBreakdown(BigDecimal.ZERO,id == 13L ? bd("25") : BigDecimal.ZERO,BigDecimal.ZERO),
+                f -> true, adjustments);
+        assertThat(total.problem()).contains("未分配到账户");
+        var accountFallback = RetirementRateSources.investment(slice,Set.of(1L),today,
+                id -> new CashflowBreakdown(BigDecimal.ZERO,id == 13L ? bd("25") : BigDecimal.ZERO,BigDecimal.ZERO,true,true),
+                f -> true, adjustments);
+        assertThat(accountFallback.percent()).isZero();
+    }
+
     @Test void gapsMissingFxAndNonpositiveCapitalRemainMissing() {
         var slice=history(13,"1");when(slice.periodStartOf(12L)).thenReturn(LocalDate.of(2026,8,1));assertThat(rate(slice).percent()).isNull();
         assertThat(RetirementRateSources.investment(slice,Set.of(1L),today,id->new CashflowBreakdown(BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO),f->false).percent()).isNull();

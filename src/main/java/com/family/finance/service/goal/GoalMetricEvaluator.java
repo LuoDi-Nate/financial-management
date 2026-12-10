@@ -2,7 +2,10 @@ package com.family.finance.service.goal;
 
 import com.family.finance.domain.account.AccountType;
 import com.family.finance.domain.goal.GoalMetric;
+import com.family.finance.domain.period.PeriodType;
 import com.family.finance.factview.AccountPerformance;
+import com.family.finance.factview.AccountPeriodFact;
+import com.family.finance.factview.FactFilter;
 import com.family.finance.factview.FactSlice;
 import com.family.finance.factview.FactViewService;
 import com.family.finance.factview.KpiSnapshot;
@@ -11,7 +14,10 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -27,14 +33,67 @@ public class GoalMetricEvaluator {
 
     private final FactViewService factView;
 
-    /** 取当前值(实时算不落库)· accountIds 空/ null = 全家。 */
-    public BigDecimal current(long familyId, GoalMetric metric, Set<Long> accountIds) {
+    public record Reading(BigDecimal value, ReturnBasis returnBasis) { }
+    public record ReturnBasis(String label, String scope, LocalDate through, boolean annualized) {
+        public String asOfLabel() {
+            return through == null ? "" : "截至 " + through;
+        }
+    }
+
+    public Reading evaluate(long familyId, GoalMetric metric, Set<Long> accountIds) {
         FactSlice slice = factView.loadDefault(familyId);
+        if (metric == GoalMetric.RETURN_XIRR || metric == GoalMetric.RETURN_BASE) {
+            LocalDate today = LocalDate.now();
+            var filter = slice.filter();
+            var returns = factView.load(new FactFilter(familyId, filter.periodType(),
+                    today.withDayOfMonth(1).minusMonths(13), today, false, null, filter.viewCurrency()));
+            return accountIds == null || accountIds.isEmpty() ? familyReturn(returns)
+                    : selectedReturn(returns, metric, accountIds, today);
+        }
         List<AccountPerformance> perf = factView.accountPerformance(slice);
-        KpiSnapshot kpi = factView.kpis(slice);
-        BigDecimal savings = pct(factView.savingsRate(slice));
-        BigDecimal familyTwr = pct(factView.familyTwr(slice));
-        return aggregate(metric, accountIds, perf, kpi, savings, familyTwr);
+        return new Reading(aggregate(metric, accountIds, perf, factView.kpis(slice),
+                pct(factView.savingsRate(slice)), null), null);
+    }
+
+    Reading familyReturn(FactSlice slice) {
+        var settled = slice.closedPeriodIds();
+        var ids = settled.subList(Math.max(0, settled.size() - 13), settled.size());
+        var cumulative = ids.size() < 2 ? null : factView.cumulativeFamilyTwr(slice, ids);
+        LocalDate through = slice.rows().stream().filter(r -> !ids.isEmpty() && Objects.equals(r.periodId(), ids.getLast()))
+                .map(AccountPeriodFact::periodEnd).filter(Objects::nonNull).findFirst().orElse(null);
+        boolean annual = cumulative != null && hasYearOfReturns(slice, ids);
+        return new Reading(cumulative == null ? null : pct(cumulative),
+                new ReturnBasis(annual ? "近一年收益" : "累计收益", "全家 · 时间加权", through, annual));
+    }
+
+    private boolean hasYearOfReturns(FactSlice slice, List<Long> ids) {
+        if (slice.filter().periodType() != PeriodType.MONTHLY || ids.size() != 13) return false;
+        for (int i = 0; i < ids.size() - 1; i++) {
+            Long first = ids.get(i);
+            Long next = ids.get(i + 1);
+            if (!YearMonth.from(slice.periodStartOf(first)).plusMonths(1).equals(YearMonth.from(slice.periodStartOf(next)))
+                    || factView.balanceAt(slice, first).netWorth().signum() <= 0) return false;
+        }
+        return true;
+    }
+
+    private Reading selectedReturn(FactSlice slice, GoalMetric metric, Set<Long> ids, LocalDate today) {
+        Getter rate = metric == GoalMetric.RETURN_XIRR ? AccountPerformance::xirr : AccountPerformance::returnBase;
+        var selected = factView.accountPerformance(slice).stream().filter(a -> ids.contains(a.accountId()))
+                .filter(a -> rate.get(a) != null && nz(a.currentValue()).signum() != 0).toList();
+        var annual = selected.stream().filter(a -> a.monthsHeld() >= 12).toList();
+        var cumulative = selected.stream().filter(a -> a.monthsHeld() < 12).toList();
+        if (!annual.isEmpty() && !cumulative.isEmpty()) {
+            return new Reading(null, new ReturnBasis("账户收益", "所选账户的累计与年化收益分别统计", null, false));
+        }
+        boolean comparable = !annual.isEmpty() && annual.stream().allMatch(a ->
+                !a.sparkline().getLast().periodStart().isBefore(a.sparkline().getFirst().periodStart().plusYears(1)));
+        String label = !annual.isEmpty() ? "年化收益（加权）" : "累计收益（加权）";
+        var last = slice.rows().stream().filter(r -> ids.contains(r.accountId()) && r.endBalanceBase() != null)
+                .map(AccountPeriodFact::periodEnd).max(LocalDate::compareTo)
+                .map(date -> date.isAfter(today) ? today : date).orElse(null);
+        return new Reading(selected.isEmpty() ? null : pct(weighted(selected, rate)),
+                new ReturnBasis(label, "所选账户 · 按余额加权", last, comparable));
     }
 
     /**

@@ -1,5 +1,8 @@
 package com.family.finance.service.goal;
 
+import com.family.finance.repository.RetirementSourceMapper.CashAdjustment;
+import com.family.finance.repository.RetirementSourceMapper.SnapshotPoint;
+
 import com.family.finance.calc.BenchmarkAverage;
 import com.family.finance.calc.TwrCalculator;
 import com.family.finance.domain.macro.MacroBenchmark;
@@ -74,6 +77,12 @@ public final class RetirementRateSources {
 
     public static Rate investment(FactSlice slice,Set<Long> selected,LocalDate today,
                                   Function<Long,CashflowBreakdown> household,Predicate<AccountPeriodFact> knownFx) {
+        return investment(slice, selected, today, household, knownFx, Map.of());
+    }
+
+    public static Rate investment(FactSlice slice, Set<Long> selected, LocalDate today,
+                                  Function<Long, CashflowBreakdown> household, Predicate<AccountPeriodFact> knownFx,
+                                  Map<SnapshotPoint, CashAdjustment> adjustments) {
         if(selected.isEmpty())return Rate.missing("没有纳入的金融资产,无法提供动态投资回报");
         Map<Long,Map<Long,AccountPeriodFact>> grouped=slice.rows().stream().collect(Collectors.groupingBy(AccountPeriodFact::periodId,
                 Collectors.toMap(AccountPeriodFact::accountId,Function.identity(),(a,b)->a)));
@@ -90,8 +99,19 @@ public final class RetirementRateSources {
             CashflowBreakdown cf=household.apply(id);
             BigDecimal accountIncome=currentRows.values().stream().map(AccountPeriodFact::incomeBase).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
             BigDecimal accountExpense=currentRows.values().stream().map(AccountPeriodFact::expenseBase).filter(Objects::nonNull).reduce(BigDecimal.ZERO,BigDecimal::add);
-            if(cf==null || nz(cf.income()).subtract(accountIncome).abs().compareTo(new BigDecimal("0.01"))>0
-                    || nz(cf.expense()).subtract(accountExpense).abs().compareTo(new BigDecimal("0.01"))>0) {
+            BigDecimal adjustmentIncome = BigDecimal.ZERO;
+            BigDecimal adjustmentExpense = BigDecimal.ZERO;
+            for (AccountPeriodFact row : currentRows.values()) {
+                var adjustment = adjustments.get(new SnapshotPoint(id, row.accountId()));
+                if (adjustment == null || row.fxToBase() == null) continue;
+                // Use the same rounding as the underlying account total.
+                adjustmentIncome = adjustmentIncome.add(nz(row.incomeBase())
+                        .subtract(converted(nz(row.incomeOrig()).subtract(adjustment.income()), row.fxToBase())));
+                adjustmentExpense = adjustmentExpense.add(nz(row.expenseBase())
+                        .subtract(converted(nz(row.expenseOrig()).subtract(adjustment.expense()), row.fxToBase())));
+            }
+            if (cf == null || !sameCashflow(cf.income(), accountIncome, cf.incomeIncludesAdjustments(), adjustmentIncome)
+                    || !sameCashflow(cf.expense(), accountExpense, cf.expenseIncludesAdjustments(), adjustmentExpense)) {
                 stopped="历史家庭收支有未分配到账户的总额,无法核对所选资金的纯投资回报";break;
             }
             BigDecimal capital=BigDecimal.ZERO,end=BigDecimal.ZERO,profit=BigDecimal.ZERO;
@@ -128,6 +148,11 @@ public final class RetirementRateSources {
         return new Rate(annual.movePointRight(2),YearMonth.parse(samples.getFirst().period()).atDay(1),
                 YearMonth.parse(samples.getLast().period()).atEndOfMonth(),List.copyOf(samples),null,
                 "同一金融资产范围的历史纯投资收益;仅反映已入账税费,不是未来回报承诺");
+    }
+    private static boolean sameCashflow(BigDecimal household, BigDecimal account, boolean includesAdjustments,
+                                        BigDecimal adjustment) {
+        BigDecimal comparable = includesAdjustments ? account : account.subtract(adjustment);
+        return nz(household).subtract(comparable).abs().compareTo(new BigDecimal("0.01")) <= 0;
     }
     private static BigDecimal nz(BigDecimal value){return value==null?BigDecimal.ZERO:value;}
 }

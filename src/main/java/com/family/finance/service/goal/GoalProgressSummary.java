@@ -53,6 +53,13 @@ public record GoalProgressSummary(String basis, List<Section> sections, String a
             sections.add(new Section("原计划可生息本金", "所选账户资产 - 全部负债 - 大额支出准备金",
                     amount(currency,r.assets()) + " - " + amount(currency,r.debt()) + " - " + amount(currency,r.reserves())
                             + " = " + amount(currency,r.principal()), "沿用此计划采用的原算法。", true));
+        } else if (progress.returnBasis() != null) {
+            var returns = progress.returnBasis();
+            sections.add(new Section(returns.label(), returns.scope(),
+                    value(progress, currency, progress.pv()),
+                    returns.asOfLabel() + (progress.accountCount() == 0 ? " · 仅计已定稿账期" : ""), false));
+            sections.add(new Section("收益目标", "按一年收益比较",
+                    value(progress,currency,progress.target()), "历史不足一年时展示已有收益。", false));
         } else {
             String formula = switch (progress.goal().getGoalType()) {
                 case RETIREMENT -> "原计划:月生活费 × 12,按退休年份通胀折算后除以提取率";
@@ -71,11 +78,13 @@ public record GoalProgressSummary(String basis, List<Section> sections, String a
                 : retirement != null && retirement.plan().getVersion() >= 2 ? "所选账户当前合计 ÷ 财务自由所需资金"
                 : retirement != null ? "可生息本金 ÷ 原计划生活本金目标"
                 : "当前值 ÷ 目标值";
-        sections.add(new Section("当前进度", progressFormula,
-                "当前:" + value(progress,currency,progress.pv()) + " · 目标:" + value(progress,currency,progress.target())
-                        + "\n进度:" + (progress.pv() == null || progress.target() == null ? "暂不可用" : progress.progressLabel()),
-                retirement != null && retirement.plan().getVersion() >= 2 ? "所选账户采用当前账面值,统一折算为家庭本位币。"
-                        : "按目标既有达标方向及进度规则展示。", privateValues));
+        if (progress.returnBasis() == null || progress.progressAvailable()) {
+            sections.add(new Section("当前进度", progressFormula,
+                    "当前:" + value(progress,currency,progress.pv()) + " · 目标:" + value(progress,currency,progress.target())
+                            + "\n进度:" + (progress.pv() == null || progress.target() == null ? "暂不可用" : progress.progressLabel()),
+                    retirement != null && retirement.plan().getVersion() >= 2 ? "所选账户采用当前账面值,统一折算为家庭本位币。"
+                            : "按目标既有达标方向及进度规则展示。", privateValues));
+        }
         String assumption = "";
         if (includeForecast && forecast != null && forecast.supported() && forecast.result() != null) {
             var result = forecast.result();

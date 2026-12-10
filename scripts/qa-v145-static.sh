@@ -24,5 +24,10 @@ rg -q 'saveSetup' "$java/service/futures/FuturesRollService.java"
 rg -q 'equity=\$\{v.balance\}' src/main/resources/templates/accounts/futures-roll.html
 rg -q 'checkAdoption\(account, book, period, broker' "$java/service/futures/FuturesRollService.java"
 rg -qF "tab='records')} + '#reconcile'" src/main/resources/templates/entry/index.html
+rg -qF 'return type == AccountType.CASH || type.isInvestment();' "$java/service/goal/RetirementDataService.java"
+rg -qF 'cf.expenseIncludesAdjustments()' "$java/service/goal/RetirementRateSources.java"
+for template in _goal-bar _progress-strip detail; do
+  rg -qF 'returnBasis()' "src/main/resources/templates/goals/$template.html"
+done
 python3 scripts/family-isolation-audit.py
 echo 'PASS v1.45: ledger valuation, rollback, family scope, export and cleanup'

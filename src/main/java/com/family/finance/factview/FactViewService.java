@@ -40,6 +40,8 @@ public interface FactViewService {
 
     BigDecimal familyTwr(FactSlice slice);
 
+    BigDecimal cumulativeFamilyTwr(FactSlice slice, List<Long> periodIds);
+
     /**
      * v1.10 · **逐期**资金流分解(ΔNW = 人赚 + 开账基线 + 钱赚)。
      * 只走已关账期,与 familyXirr / familyTwr / 本月资产收益 同锚。

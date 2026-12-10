@@ -3,19 +3,63 @@ package com.family.finance.service.goal;
 import com.family.finance.domain.account.AccountType;
 import com.family.finance.domain.goal.GoalMetric;
 import com.family.finance.factview.AccountPerformance;
+import com.family.finance.factview.AccountPeriodFact;
+import com.family.finance.factview.FactFilter;
+import com.family.finance.factview.FactSlice;
+import com.family.finance.factview.FactViewService;
+import com.family.finance.factview.PeriodBalance;
+import com.family.finance.domain.period.PeriodType;
 import com.family.finance.factview.KpiSnapshot;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 /**
  * v0.16 · 目标指标聚合口径护栏:金额 Σ、比率价值加权、0 账户走全家、空集安全。
  */
 class GoalMetricEvaluatorTest {
+
+    @Test
+    void familyReturnShowsCumulativeUntilThirteenSettledSnapshots() {
+        var facts = mock(FactViewService.class);
+        var evaluator = new GoalMetricEvaluator(facts);
+        LocalDate open = LocalDate.of(2030, 3, 1);
+        var filter = new FactFilter(1, PeriodType.MONTHLY, open.minusMonths(13), open, false, null, "CNY");
+        var rows = new ArrayList<AccountPeriodFact>();
+        var periods = new ArrayList<Long>();
+        for (int i = 0; i < 14; i++) {
+            long id = i + 1;
+            var row = mock(AccountPeriodFact.class);
+            var start = open.minusMonths(13 - i);
+            when(row.periodId()).thenReturn(id);
+            when(row.periodStart()).thenReturn(start);
+            when(row.periodEnd()).thenReturn(start.plusMonths(1).minusDays(1));
+            rows.add(row);
+            periods.add(id);
+        }
+        when(facts.cumulativeFamilyTwr(any(), anyList())).thenReturn(new BigDecimal("-0.042"));
+        when(facts.balanceAt(any(), anyLong())).thenReturn(
+                new PeriodBalance(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.ZERO));
+        var shortHistory = new FactSlice(filter, rows, periods, 14L, periods.subList(1, 13));
+        var shortReturn = evaluator.familyReturn(shortHistory);
+        assertThat(shortReturn.value()).isEqualByComparingTo("-4.20");
+        assertThat(shortReturn.returnBasis().label()).isEqualTo("累计收益");
+        assertThat(shortReturn.returnBasis().annualized()).isFalse();
+        assertThat(shortReturn.returnBasis().through()).isEqualTo(open.minusDays(1));
+        verify(facts).cumulativeFamilyTwr(shortHistory, periods.subList(1, 13));
+        var fullHistory = new FactSlice(filter, rows, periods, 14L, periods.subList(0, 13));
+        assertThat(evaluator.familyReturn(fullHistory).returnBasis().label()).isEqualTo("近一年收益");
+        var noHistory = new FactSlice(filter, rows, periods, 14L, List.of());
+        assertThat(evaluator.familyReturn(noHistory).value()).isNull();
+    }
 
     private static AccountPerformance acc(long id, AccountType type, double value, Double xirr) {
         return AccountPerformance.basic(id, "acc" + id, type, "CNY",
