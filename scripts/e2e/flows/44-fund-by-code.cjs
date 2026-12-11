@@ -202,11 +202,12 @@ module.exports = {
       await ui.assert(await quote.locator('[data-quote-nav]').textContent() === nav,
         `${code} 可按人民币净值录入`);
       const before = balance();
-      await quote.locator('input[name="amount"]').fill('100');
-      await quote.locator('input[name="moneyFrom"][value="NEW"]').check();
+      const form = ui.page.locator('[data-fund-form]').filter({ has: ui.page.locator(`input[name="code"][value="${code}"]`) });
+      await form.locator('input[name="amount"]').fill('100');
+      await form.locator('input[name="moneyFrom"][value="NEW"]').check();
       await Promise.all([
         ui.page.waitForURL(url => url.pathname === `/accounts/${state.acc}/holdings`),
-        quote.getByRole('button', {name: '添加 · 以后按净值自动更新'}).click(),
+        form.getByRole('button', {name: '添加 · 以后按净值自动更新'}).click(),
       ]);
       const holding = db.one(`SELECT CONCAT_WS('|',nav_mode,ROUND(shares,0),ROUND(manual_value,4))
         FROM stock_holding WHERE account_id=${state.acc} AND fund_code='${code}' AND archived_at IS NULL`);
