@@ -281,7 +281,7 @@ module.exports = {
     await ui.click('button[hx-post="/entry/refresh-stocks"]', '点「刷新持仓估值」');
     await ui.page.waitForFunction(() => /账户/.test(document.querySelector('#refresh-toast')?.innerText || ''), null, { timeout: 60000 }).catch(() => {});
     const toast = await ui.page.evaluate(() => document.querySelector('#refresh-toast')?.innerText.replace(/\s+/g, ' ') || '');
-    await ui.assert(/3 只基金/.test(toast) && !/没拉到/.test(toast), '提示写出刷了几只基金(3 只),没有点名失败', toast);
+    await ui.assert(/\b5 只基金/.test(toast) && !/没拉到/.test(toast), '提示确认五只合成基金均已刷新', toast);
     g = cols(row('广发多因子混合'));
     await ui.assert(g.unit === 4.8 && g.navDate === state.stub.today, '真值层:单价 4.80 · 净值日期今天', JSON.stringify(g));
     await ui.assert(Math.abs(balance() - bal1 - 20) < 0.01, '真值层:余额 +20(1000 份 × 0.02)', `${bal1} → ${balance()}`);
