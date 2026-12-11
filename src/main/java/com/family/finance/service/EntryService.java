@@ -596,14 +596,35 @@ public class EntryService {
         return account;
     }
 
-    /** v0.2 FR-32 · 软删现金流(同时反向冲销余额) */
-    @Transactional
+    /** 软删现金流，并撤回该笔流水的余额联动。 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public EntryRow softDeleteCashFlow(long familyId, long memberId, long cashFlowId) {
         CashFlow cf = cashFlowMapper.findById(familyId, cashFlowId)
                 .orElseThrow(() -> new IllegalArgumentException("现金流不存在: " + cashFlowId));
         Period period = requireOpenPeriod(familyId, cf.getPeriodId());
         Account account = requireAccount(familyId, cf.getAccountId());
-        BackfillContext.override(BackfillContext.parse(cf.getBackfillMode()));   // v1.34.2 · B 记的删时挪回去
+        boolean affectsBalance = cf.isAffectsBalance();
+        if (affectsBalance) {
+            lockFuturesAccounts(period, account);
+        }
+        // Only the request that marks the row deleted can reverse its effects.
+        if (cashFlowMapper.softDelete(familyId, cashFlowId) == 0) {
+            return rowFor(familyId, memberId, period.getId(), cf.getAccountId());
+        }
+        if (affectsBalance) {
+            BackfillContext.override(BackfillContext.parse(cf.getBackfillMode()));
+            try {
+                reverseCashFlowBalance(familyId, memberId, cf, period, account);
+            } finally {
+                BackfillContext.resetApplied();
+            }
+        }
+        auditLogService.record(familyId, memberId, AuditLogType.CASH_FLOW_WRITE, "cash_flow", cashFlowId,
+                "软删现金流 " + cf.getKind() + " " + money(cf.getAmount()));
+        return rowFor(familyId, memberId, period.getId(), cf.getAccountId());
+    }
+
+    private void reverseCashFlowBalance(long familyId, long memberId, CashFlow cf, Period period, Account account) {
         if (cf.getRefHoldingId() != null) {
             // v0.12 · 股票「+股数」收入:冲回持仓股数(持仓已归档/删则跳过)+ 冲回余额;不碰现金行
             BigDecimal shares = cf.getRefShares() == null ? BigDecimal.ZERO : cf.getRefShares();
@@ -621,11 +642,6 @@ public class EntryService {
             creditAccountBalance(familyId, period, account, memberId, delta,
                     "✕ 撤销 " + cf.getKind() + " " + money(cf.getAmount()));
         }
-        BackfillContext.resetApplied();
-        cashFlowMapper.softDelete(familyId, cashFlowId);
-        auditLogService.record(familyId, memberId, AuditLogType.CASH_FLOW_WRITE, "cash_flow", cashFlowId,
-                "软删现金流 " + cf.getKind() + " " + money(cf.getAmount()));
-        return rowFor(familyId, memberId, period.getId(), cf.getAccountId());
     }
 
     /** v0.2 FR-32 · 软删转账(同时反向冲销 from + to 两端余额) */

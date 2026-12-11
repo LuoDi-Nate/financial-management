@@ -499,7 +499,7 @@ public class EntryController {
         return "redirect:/entry?period=" + periodId;
     }
 
-    /** v1.8 FR-270 · 删一笔支出 = 软删该 cash_flow + 把金额加回账户余额(与收入侧删除同一条实现)。 */
+    /** 删除支出与收入共用软删和余额冲销逻辑。 */
     @PostMapping("/entry/expense/{id}/delete")
     public String deleteExpense(@AuthenticationPrincipal MemberPrincipal me,
                                 @PathVariable("id") long cashFlowId,
@@ -805,7 +805,7 @@ public class EntryController {
                                 + ",「" + other + "」退回 +" + otherAmt + "。确定删除?";
                     }
                 } else {
-                    confirmMsg = "确定删除这条流水?余额会自动反向冲销。";
+                    confirmMsg = "确定删除这条流水？";
                 }
                 if (historical) {
                     // v1.34.2 · 这一期和之后的余额都确认过:删掉只撤掉记录,余额按当初记的方式处理(默认不动)

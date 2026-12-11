@@ -2,6 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## [Unreleased]
+
+- 修复删除仅补记的流水时被误冲销账户余额的问题。已联动余额的流水可冲销一次（#48）。
+
 ## [v1.45.5] · 2026-12-10 · 目标卡收益和退休资金
 
 - 目标卡随当期已入账的估值和收支更新。收益显示截止日和未定稿状态，储蓄率缺当期收入时显示待填。旧应急金目标按现金本位币余额计算。

@@ -16,6 +16,8 @@ import com.family.finance.service.stock.StockHoldingService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
@@ -144,8 +146,11 @@ class EntryBackfillTest {
         state(A, LedgerSource.MANUAL.name(), "4900", true);
         when(cashFlowMapper.findById(FAM, 55L)).thenReturn(Optional.of(CashFlow.builder().id(55L).periodId(PID).accountId(A)
                 .kind(CashFlowKind.EXPENSE).amount(new BigDecimal("100")).backfillMode("SHIFT").build()));
+        when(cashFlowMapper.softDelete(FAM, 55L)).thenReturn(1, 0);
+        svc.softDeleteCashFlow(FAM, MEM, 55L);
         svc.softDeleteCashFlow(FAM, MEM, 55L);
         assertThat(upsertedEnd(A)).isEqualByComparingTo("5000");
+        verify(snapshotMapper, times(1)).upsertOwned(eq(FAM), any());
         verify(snapshotMapper).shiftAfter(eq(FAM), eq(A), eq(START), argThat(d -> d.compareTo(new BigDecimal("100")) == 0), anyString());
     }
 
@@ -154,10 +159,27 @@ class EntryBackfillTest {
         state(A, LedgerSource.MANUAL.name(), "4900", true);
         when(cashFlowMapper.findById(FAM, 56L)).thenReturn(Optional.of(CashFlow.builder().id(56L).periodId(PID).accountId(A)
                 .kind(CashFlowKind.EXPENSE).amount(new BigDecimal("100")).build()));
+        when(cashFlowMapper.softDelete(FAM, 56L)).thenReturn(1);
         svc.softDeleteCashFlow(FAM, MEM, 56L);
         verify(snapshotMapper, never()).upsertOwned(anyLong(), any());
         verify(snapshotMapper, never()).shiftAfter(anyLong(), anyLong(), any(), any(), any());
         verify(cashFlowMapper).softDelete(FAM, 56L);
+    }
+
+    @ParameterizedTest
+    @EnumSource(CashFlowKind.class)
+    void deletingAnUnlinkedCashFlowDoesNotWriteAnySnapshot(CashFlowKind kind) {
+        state(A, LedgerSource.MANUAL.name(), "5000", true);
+        when(cashFlowMapper.findById(FAM, 57L)).thenReturn(Optional.of(CashFlow.builder()
+                .id(57L).periodId(PID).accountId(A).kind(kind).amount(new BigDecimal("100"))
+                .affectsBalance(false).backfillMode("SHIFT").build()));
+        when(cashFlowMapper.softDelete(FAM, 57L)).thenReturn(1);
+
+        svc.softDeleteCashFlow(FAM, MEM, 57L);
+
+        verify(cashFlowMapper).softDelete(FAM, 57L);
+        verify(snapshotMapper, never()).upsertOwned(anyLong(), any());
+        verify(snapshotMapper, never()).shiftAfter(anyLong(), anyLong(), any(), any(), any());
     }
 
     @Test
