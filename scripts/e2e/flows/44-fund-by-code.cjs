@@ -194,17 +194,31 @@ module.exports = {
     // ── 5 · 人民币份额可选，外币份额写清原因 ───────────────────────────
     report.section('5 · 美元债的人民币份额可选，美元份额提示手填市值');
     await ui.click('a[data-add-fund]', '点「+ 添加持仓 · 场外基金」');
-    for (const [code, nav] of [['007360', '1.2310'], ['007204', '1.4250']]) {
+    for (const [code, nav, balanceDelta] of [['007360', '1.2310', 123.10], ['007204', '1.4250', 142.50]]) {
       await pickFund(ui, code, code);
       await ui.click(`[data-fund-results] button[data-fund-code="${code}"]`, `选择 ${code} 人民币份额`);
       const quote = ui.page.locator('[data-quote-card]').filter({ hasText: code });
       await quote.waitFor();
       await ui.assert(await quote.locator('[data-quote-nav]').textContent() === nav,
         `${code} 可按人民币净值录入`);
+      const before = balance();
+      await quote.locator('input[name="amount"]').fill('100');
+      await quote.locator('input[name="moneyFrom"][value="NEW"]').check();
+      await Promise.all([
+        ui.page.waitForURL(url => url.pathname === `/accounts/${state.acc}/holdings`),
+        quote.getByRole('button', {name: '添加 · 以后按净值自动更新'}).click(),
+      ]);
+      const holding = db.one(`SELECT CONCAT_WS('|',nav_mode,ROUND(shares,0),ROUND(manual_value,4))
+        FROM stock_holding WHERE account_id=${state.acc} AND fund_code='${code}' AND archived_at IS NULL`);
+      await ui.assert(holding === `FUND|100|${nav}`, `${code} 保存为自动净值持仓，份额与单位净值正确`, holding);
+      await ui.assert(Math.round((balance() - before) * 100) === Math.round(balanceDelta * 100),
+        `${code} 按人民币净值计入账户余额`);
+      await ui.click('a[data-add-fund]', '返回场外基金添加页');
     }
     await pickFund(ui, '007362', '007362');
     const foreign = ui.page.locator('[data-fund-results] [data-fund-code="007362"][data-unsupported]');
-    await ui.assert(await foreign.count() === 1, '007362 美元现汇份额仍提示手填市值');
+    await ui.assert(await foreign.count() === 1 && /美元.*手填市值/.test(await foreign.getAttribute('data-unsupported') || ''),
+      '007362 美元现汇份额提示手填市值');
     await pickFund(ui, '000055', '000055');
     const usd = await ui.page.evaluate(() => {
       const el = document.querySelector('[data-fund-results] [data-fund-code="000055"]');

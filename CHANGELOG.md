@@ -2,7 +2,7 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [Unreleased]
+## [v1.45.6] · 基金份额币种和流水删除
 
 - 修复删除仅补记的流水时被误冲销账户余额的问题。已联动余额的流水可冲销一次（#48）。
 - 修复 007360、007204 等人民币份额的美元债基金被误拦的问题。美元和港币份额可手填市值（#47）。

@@ -51,6 +51,8 @@ module.exports = {
       await ui.assert(saved.status() === 302, '填报页已保存支出');
       const row = ui.page.locator('[data-flow-list=expense] [data-flow-row]').filter({hasText: note});
       await row.waitFor();
+      const total = ui.page.locator('[data-flow-list=expense] > div').filter({hasText: '家庭本月支出'}).locator('[data-priv]');
+      await ui.assert((await total.innerText()).includes('5.00'), '本月支出合计计入已保存的流水');
       const id = db.num(`SELECT id FROM cash_flow WHERE period_id=${periodId} AND account_id=${accountId} AND note='${note}'`);
       await ui.assert(db.num(`SELECT affects_balance FROM cash_flow WHERE id=${id}`) === Number(linked),
         '流水保存了余额联动选项');
@@ -69,6 +71,9 @@ module.exports = {
       await ui.assert(removed.status() === 302 && deleted(id), '单笔删除成功');
       await ui.page.locator(`form[action="${action}"] button`).waitFor({state: 'detached'});
       await ui.assert(balance() === 1200, linked ? '已扣余额的支出冲回原值' : '删除仅记流水的支出后余额保持原值');
+      await ui.goto(`/entry?period=${periodId}`);
+      await ui.assert(await total.count() === 0 && await ui.page.getByText('本期还没录支出', {exact: false}).isVisible(),
+        '删除后填报页支出合计与空态更新');
     }
     await ui.goto(`/entry?period=${periodId}`);
     await ui.assert(await ui.page.locator('[data-flow-list=expense] [data-flow-row]').count() === 0,
