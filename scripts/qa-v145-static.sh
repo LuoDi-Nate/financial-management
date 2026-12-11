@@ -29,6 +29,9 @@ rg -qF 'cf.expenseIncludesAdjustments()' "$java/service/goal/RetirementRateSourc
 rg -qF 'factView.cumulativeFamilyTwr(slice, ids)' "$java/service/goal/GoalMetricEvaluator.java"
 rg -qF 'factView.cashflowBreakdown(slice, slice.lastPeriodId())' "$java/service/goal/GoalMetricEvaluator.java"
 rg -qF 'case PERIOD_PNL -> whole ? nz(kpi.liveMonthlyPnlAmount())' "$java/service/goal/GoalMetricEvaluator.java"
+rg -qF 'cf.affects_balance AS affectsBalance' "$java/repository/CashFlowMapper.java"
+rg -qF 'if (cashFlowMapper.softDelete(familyId, cashFlowId) == 0)' "$java/service/EntryService.java"
+rg -qF 'boolean affectsBalance = cf.isAffectsBalance()' "$java/service/EntryService.java"
 for template in _goal-bar _progress-strip detail; do
   rg -qF 'returnBasis()' "src/main/resources/templates/goals/$template.html"
 done

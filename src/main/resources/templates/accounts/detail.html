@@ -350,7 +350,7 @@
           <form th:if="${e.deletable and e.kind.name() != 'PRINCIPAL'}" class="inline"
                 th:action="@{${e.kind.name() == 'TRANSFER_IN' or e.kind.name() == 'TRANSFER_OUT' ? '/entry/transfer/' + e.sourceId + '/delete' : '/entry/cash-flow/' + e.sourceId + '/delete'}}"
                 method="post"
-                onsubmit="return confirm('确定删除这条流水?余额会自动反向冲销。')">
+                onsubmit="return confirm('确定删除这条流水？')">
             <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
             <button type="submit" class="text-ink-subtle hover:text-rust px-1" title="软删此条">✕</button>
           </form>

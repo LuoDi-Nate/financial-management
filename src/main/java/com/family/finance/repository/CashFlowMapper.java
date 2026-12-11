@@ -166,7 +166,7 @@ public interface CashFlowMapper {
             SELECT cf.id, cf.period_id, cf.account_id, cf.kind, cf.category_code, cf.amount,
                    cf.occurred_at, cf.note, cf.submitted_by, cf.submitted_at,
                    cf.ref_holding_id AS refHoldingId, cf.ref_shares AS refShares,
-                   cf.backfill_mode AS backfillMode
+                   cf.backfill_mode AS backfillMode, cf.affects_balance AS affectsBalance
               FROM cash_flow cf
               JOIN period p ON p.id = cf.period_id
              WHERE p.family_id = #{familyId}
@@ -252,7 +252,7 @@ public interface CashFlowMapper {
                     * 只给支出加一列的话,收入这条返回 11 列而 record 要 12 个,
                     * MyBatis 构造时 IndexOutOfBounds,而且是【运行期】才炸:
                     * 编译过、单测过,填报页直接变成错误页。真踩了。 */
-                   NULL AS expenseCategoryName
+                   NULL AS expenseCategoryName, cf.affects_balance AS affectsBalance
               FROM cash_flow cf
               JOIN account a ON a.id = cf.account_id
               LEFT JOIN member m ON m.id = a.primary_owner_member_id
@@ -291,7 +291,8 @@ public interface CashFlowMapper {
                     * 细类带上父名,两个同名细类才分得清。 */
                    CASE WHEN ec.id IS NULL THEN NULL
                         WHEN ecp.name IS NULL THEN ec.name
-                        ELSE CONCAT(ecp.name, ' › ', ec.name) END AS expenseCategoryName
+                        ELSE CONCAT(ecp.name, ' › ', ec.name) END AS expenseCategoryName,
+                   cf.affects_balance AS affectsBalance
               FROM cash_flow cf
               JOIN account a ON a.id = cf.account_id
               LEFT JOIN member m ON m.id = a.primary_owner_member_id
@@ -448,7 +449,8 @@ public interface CashFlowMapper {
                    -- 细类带上父名,与填报页列表同一口径(两个同名细类才分得清)
                    CASE WHEN ec.id IS NULL THEN NULL
                         WHEN ecp.name IS NULL THEN ec.name
-                        ELSE CONCAT(ecp.name, ' › ', ec.name) END AS expenseCategoryName
+                        ELSE CONCAT(ecp.name, ' › ', ec.name) END AS expenseCategoryName,
+                   cf.affects_balance AS affectsBalance
               FROM cash_flow cf
               JOIN account a ON a.id = cf.account_id
               LEFT JOIN member m ON m.id = a.primary_owner_member_id
@@ -483,5 +485,5 @@ public interface CashFlowMapper {
                           java.math.BigDecimal amount, String note,
                           String ownerName, java.time.LocalDateTime submittedAt,
                           java.time.LocalDate occurredAt,
-                          String expenseCategoryName) {}
+                          String expenseCategoryName, boolean affectsBalance) {}
 }

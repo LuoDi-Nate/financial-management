@@ -2,11 +2,16 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.5] · 目标卡收益和退休资金
+## [Unreleased]
+
+- 修复删除仅补记的流水时被误冲销账户余额的问题。已联动余额的流水可冲销一次（#48）。
+- 修复 007360、007204 等人民币份额的美元债基金被误拦的问题。美元和港币份额可手填市值（#47）。
+
+## [v1.45.5] · 2026-12-10 · 目标卡收益和退休资金
 
 - 目标卡随当期已入账的估值和收支更新。收益显示截止日和未定稿状态，储蓄率缺当期收入时显示待填。旧应急金目标按现金本位币余额计算。
 - 退休计划自动纳入期货账户的账面权益。历史回报核对按家庭收支的实际来源处理现金本金调整。
-- 修复 007360、007204 等人民币份额的美元债基金被误拦的问题。美元和港币份额可手填市值（#47）。
+- 已从 `aa6b5bab` 发布。生产数据库已备份，健康和登录检查通过。本版无需数据库迁移。Docker 的 `v1.45.5` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/48535539999) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.5)。
 
 ## [v1.45.4] · 2026-12-10 · 滚贴水三项配置
 

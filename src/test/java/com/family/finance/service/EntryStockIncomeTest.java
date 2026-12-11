@@ -137,6 +137,7 @@ class EntryStockIncomeTest {
                 .kind(CashFlowKind.INCOME).categoryCode("stock_salary").amount(new BigDecimal("60000"))
                 .refHoldingId(50L).refShares(new BigDecimal("250")).build();
         when(cashFlowMapper.findById(1L, 900L)).thenReturn(Optional.of(cf));
+        when(cashFlowMapper.softDelete(1L, 900L)).thenReturn(1);
 
         svc.softDeleteCashFlow(1L, 7L, 900L);
 
