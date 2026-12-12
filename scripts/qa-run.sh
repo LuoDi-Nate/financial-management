@@ -10816,7 +10816,7 @@ QA127_BL="$QA127_SVC/AnalysisPromptBlocks.java"
 
 # v127-D-FIXES · 纠正默认值:其他类不进投资桶、金融盘含贵金属不含其他、调仓真的带余额、自定义锚能填
 { codeonly "$RD/src/main/java/com/family/finance/calc/AllocationDiff.java" | grep -q 'if ("OTHER".equals(type)) return null;' \
-  && codeonly "$RD/src/main/java/com/family/finance/service/insight/AssetInsightService.java" | tr -d '\n' | grep -qE 'AccountType\.WEALTH, AccountType\.CRYPTO, AccountType\.METAL, AccountType\.INSURANCE, *AccountType\.FUND\)' \
+  && codeonly "$RD/src/main/java/com/family/finance/service/insight/AssetInsightService.java" | tr -d '\n' | grep -qE 'AccountType\.WEALTH, AccountType\.CRYPTO, AccountType\.METAL, AccountType\.INSURANCE, *AccountType\.FUND, *AccountType\.FUTURES\)' \
   && codeonly "$RD/src/main/java/com/family/finance/service/allocation/RebalanceAdvisorService.java" | grep -q '当前余额=¥' \
   && codeonly "$RD/src/main/java/com/family/finance/service/allocation/AllocationService.java" | grep -q 'familyMapper.updateAllocationAnchorCustom(familyId, json)' \
   && grep -q 'effectiveTargetDropsAbsentBucketsAndRescales' "$RD/src/test/java/com/family/finance/calc/AllocationDiffTest.java"; } \
