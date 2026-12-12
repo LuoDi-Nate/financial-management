@@ -679,9 +679,15 @@ section "主线 17 · 转进持仓托管账户的钱不许被估值抹掉(v1.18.
 # 但钱没进现金行;当天自动估值按「持仓合计」重算并覆盖快照 —— 那笔钱从余额里消失,
 # 家庭净资产少算同额,每跑一次估值再抹一次。
 # 这条断言的核心是【估值跑完之后余额还在】—— 单测只能钉判据,抹没抹得看真跑一遍。
-MG_ACC="$(db "SELECT a.id FROM account a JOIN stock_holding h ON h.account_id=a.id AND h.archived_at IS NULL
-             WHERE a.family_id=$FAM AND a.archived_at IS NULL AND a.type IN ('WEALTH','CRYPTO','METAL')
-             GROUP BY a.id ORDER BY a.id LIMIT 1")"
+# 估值与转账的差额必须逐分可重现，使用独立的同币种固定报价持仓。
+MG_ACC="$(db "INSERT INTO account(family_id,type,display_name,currency,primary_owner_member_id,display_order)
+               VALUES($FAM,'WEALTH','e2e固定估值','CNY',$MEMBER,98); SELECT LAST_INSERT_ID()")"
+[[ "$MG_ACC" =~ ^[1-9][0-9]*$ ]] || { bad "托管账户-创建合成账户" "无账户编号"; exit 1; }
+db "INSERT INTO stock_holding(account_id,display_name,valuation_mode,shares,manual_value,currency)
+    VALUES($MG_ACC,'e2e固定单价','MANUAL',100,200,'CNY');
+    INSERT INTO period_snapshot(period_id,account_id,end_balance,submitted_by)
+    SELECT id,$MG_ACC,20000,$MEMBER FROM period WHERE family_id=$FAM ORDER BY period_start DESC LIMIT 2" \
+    || { bad "托管账户-初始化持仓与快照" "固定行情样本不可用"; exit 1; }
 MG_SRC="$(db "SELECT id FROM account WHERE family_id=$FAM AND type='CASH' AND archived_at IS NULL ORDER BY id LIMIT 1")"
 # 重新取 OPEN 期:主线 2+6 会滚动账期,主线 1 里那个 $OPEN_PID 到这里可能已经关账了
 OPEN_PID="$(db "SELECT id FROM period WHERE family_id=$FAM AND status='OPEN' ORDER BY period_start DESC LIMIT 1")"
@@ -713,9 +719,7 @@ section "主线 18 · 账目对账扫描(v1.18.2 · 干净时不误报 · 真丢
 # 复盘 v1.18.1 那个会丢钱的 bug 得出的结论:我们有探测器但没接线,而且归因的「未归因」
 # 是残差定义、永远闭合 —— 一个不会失败的恒等式不是校验,是装饰。
 # 所以这条 e2e 必须【双向】验:干净时 0 条(不误报),人为复现丢钱时抓得到(不装饰)。
-RC_ACC="$(db "SELECT a.id FROM account a JOIN stock_holding h ON h.account_id=a.id AND h.archived_at IS NULL
-             WHERE a.family_id=$FAM AND a.archived_at IS NULL AND a.type IN ('WEALTH','CRYPTO','METAL')
-             GROUP BY a.id ORDER BY a.id LIMIT 1")"
+RC_ACC="$MG_ACC"
 RC_SRC="$(db "SELECT id FROM account WHERE family_id=$FAM AND type='CASH' AND archived_at IS NULL ORDER BY id LIMIT 1")"
 RC_PID="$(db "SELECT id FROM period WHERE family_id=$FAM AND status='OPEN' ORDER BY period_start DESC LIMIT 1")"
 rc_hits(){ GET /admin/reconcile | grep -oE '发现 <b>[0-9]+</b> 处<b>疑似</b>' | grep -oE '[0-9]+' | head -1; }
@@ -797,9 +801,7 @@ section "主线 19 · 估值写回 fail-closed(v1.18.3 · 复盘方案 B · 不�
 # 事后对账是补救,事前不发生才是根治。period_snapshot 是【覆盖写】,被盖掉的旧值没有任何
 # 地方留底 —— 所以这是全系统唯一一条不可恢复的自动写。宁可这次不写,也不要把钱抹掉。
 # 判据与对账扫描共用一份(ErasureDetector),双向都验:该拦的拦住 + 正常估值不误拦。
-FC_ACC="$(db "SELECT a.id FROM account a JOIN stock_holding h ON h.account_id=a.id AND h.archived_at IS NULL
-             WHERE a.family_id=$FAM AND a.archived_at IS NULL AND a.type IN ('WEALTH','CRYPTO','METAL')
-             GROUP BY a.id ORDER BY a.id LIMIT 1")"
+FC_ACC="$MG_ACC"
 FC_SRC="$(db "SELECT id FROM account WHERE family_id=$FAM AND type='CASH' AND archived_at IS NULL ORDER BY id LIMIT 1")"
 FC_PID="$(db "SELECT id FROM period WHERE family_id=$FAM AND status='OPEN' ORDER BY period_start DESC LIMIT 1")"
 if [ -n "$FC_ACC" ] && [ -n "$FC_SRC" ] && [ -n "$FC_PID" ]; then
@@ -898,6 +900,8 @@ eq "封板-切 range 前两区逐字不变(1M vs 3M)" "$z1m" "$z3m"
   || bad "封板-前两区没渲染" "指纹=$z1m"
 
 RP="$(GET '/reports?range=1Y')"
+case "$RP" in *'</html>'*) ok "报表-支出分析后整页完整渲染" ;;
+  *) bad "报表-页面中断" "检查总额与逐笔模式下的支出分组" ;; esac
 for kw in 'id="sec-sealed"' 'id="sec-structure"' 'id="sec-trend"' '期末资产负债表' '净资产为什么变了' \
           '本期 vs 上期 vs 去年同期' '集中度' '流动性分层' '口径 v'; do
   case "$RP" in *"$kw"*) ok "封板-渲染 $kw" ;; *) bad "封板-缺 $kw" "见 /reports" ;; esac

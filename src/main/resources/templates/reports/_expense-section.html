@@ -261,6 +261,7 @@
     <a th:href="@{/expense/categories}" class="text-brass-deep hover:underline">去归类 →</a>
   </p>
 
+  <th:block th:if="${mixEnabled}">
   <!--/* ④ 花在哪 · 第一层【资金性质】—— 合计 = 家庭支出总额,与储蓄率同口径 */-->
   <div class="mt-4 mb-2">
     <h3 class="font-display text-xl font-medium">花在哪 · 第一层 · 按资金性质</h3>
@@ -417,6 +418,9 @@
     </script>
   </th:block>
 
+  </th:block>
+
+  <th:block th:if="${catMixEnabled}">
   <!--/* ④ 花在哪 · 第二层【消费分类】—— 它是第一层「日常开支」那一片的展开(FR-662) */-->
   <div class="mt-10 mb-2 pt-6 border-t border-rule-soft">
     <h3 class="font-display text-xl font-medium"
@@ -570,6 +574,7 @@
     口径:这一块只看<b>消费</b>。还贷 / 利息支出 / 转账给亲属进家庭支出总额,但不进「钱花在哪」——
     所以这里的合计<b>本来就</b>比储蓄率那边用的总额小。「未分类」是 v1.21 之前记的笔,金额一分不少,只是还没归类。
   </p>
+  </th:block>
 </section>
 
 <!-- HTMX 明细抽屉 -->
