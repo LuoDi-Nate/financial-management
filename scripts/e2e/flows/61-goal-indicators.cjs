@@ -267,6 +267,10 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   const original=db.one(`SELECT plan_json FROM retirement_plan WHERE goal_id=${state.goal} AND family_id=${state.family}`);
   await shot(ui,'desktop-retirement');
   await dashboardStrip(ui,state.goal,dateAfter(125),'desktop');
+  const emergency=await ui.page.locator('.kpi-card').filter({hasText:'紧急储备'}).locator('.kpi-value').innerText();
+  await ui.goto('/dashboard?currency=USD');
+  await ui.assert((await ui.page.locator('.kpi-card').filter({hasText:'紧急储备'}).locator('.kpi-value').innerText())===emergency,'外币视图紧急储备月数保持一致');
+  await ui.assert((await ui.page.locator('[data-money-fund-link]').locator('..').innerText()).includes('$30,000'),'美元视图下储备需求使用月均支出的同币种金额');
   await ui.phone(async mobile=>{
     await login(mobile.page,state.username);
     for(const width of [390,320]){
@@ -386,13 +390,9 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   await ui.assert((await savings.innerText()).includes('75.0% / 60.0%'),'已入账的当期收支立即更新储蓄率');
   await ui.assert((await ui.page.locator('[data-dash-savings]').innerText()).trim()==='75.0%','储蓄率和本期目标使用同一收支');
   const currentReturn=await ui.page.locator('.kpi-card').filter({hasText:'本月资产收益'}).locator('.kpi-value').innerText();
-  const emergency=await ui.page.locator('.kpi-card').filter({hasText:'紧急储备'}).locator('.kpi-value').innerText();
   await ui.goto('/dashboard?range=1M');
   await ui.assert(currentReturn!=='—' && (await ui.page.locator('.kpi-card').filter({hasText:'本月资产收益'}).locator('.kpi-value').innerText())===currentReturn,'1M 仍使用上期余额计算本月收益');
   await ui.assert(await ui.page.evaluate(()=>window.financeCharts?.netWorth?.data?.labels?.length===1),'1M 图表只有所选月份');
-  await ui.goto('/dashboard?currency=USD');
-  await ui.assert((await ui.page.locator('.kpi-card').filter({hasText:'紧急储备'}).locator('.kpi-value').innerText())===emergency,'外币视图紧急储备月数保持一致');
-  await ui.assert((await ui.page.locator('[data-money-fund-link]').locator('..').innerText()).includes('$30,000'),'美元视图下储备需求使用月均支出的同币种金额');
   await ui.goto('/dashboard');
   await ui.assert((await returnCard.innerText()).includes('183.3% / 7.0%'),'当期净流入从实时投资收益中扣除');
   await ui.goto(`/goals/${state.goal}/retirement?tab=plan`);
