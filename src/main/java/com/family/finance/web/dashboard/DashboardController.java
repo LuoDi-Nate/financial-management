@@ -134,7 +134,7 @@ public class DashboardController {
         //   所以页面必须给出「本月已录收入/支出」让人判断可信度(v1.10 定的做法:
         //   显示真实值 + 说明口径,而不是藏起来)。
         Long attrPeriodId = slice.lastPeriodId();
-        com.family.finance.factview.CashflowBreakdown cf = factViewService.cashflowBreakdown(slice, attrPeriodId);
+        com.family.finance.factview.CashflowBreakdown cf = factViewService.liveCashflow(slice, attrPeriodId);
         java.math.BigDecimal human = (cf == null ? java.math.BigDecimal.ZERO
                 : nz(cf.income()).subtract(nz(cf.expense())));
         // 四项(ΔNW / 人赚 / 钱赚 / 开账基线)必须【同一期】,否则差额全被「未归因」吸收 ——
@@ -152,14 +152,9 @@ public class DashboardController {
         model.addAttribute("attrDims", com.family.finance.service.review.AttributionService.DIMS);
         model.addAttribute("attrDim", dim);
         model.addAttribute("attrAsof", anchor.getPeriodStart().toString());
-        // v1.18.3 · 页面要说清「看的是哪一期 + 这个数有多可信」。
-        //   锚回当月之后,风险从「月份看错」变成「收支没录齐导致钱赚偏高」,
-        //   所以除了月份,还要把【本月已录收入/支出】给出来 —— 录得越少,钱赚越虚高。
-        model.addAttribute("attrAnchorMonth", slice.periodStartOf(attrPeriodId));
         model.addAttribute("attrFilingInProgress", slice.filingInProgress());
-        model.addAttribute("attrLiveIncome", kpis.liveIncome());
-        model.addAttribute("attrLiveExpense", kpis.liveExpense());
         model.addAttribute("attrCurrency", viewCurrency);
+        model.addAttribute("attrSymbol", metricExplain.symbol(viewCurrency));
         model.addAttribute("attrAccountsCsv", accountsCsv == null ? "" : accountsCsv);
         // v1.20 · 页面要知道:这一期有哪些维值是「组」(可以点开)、当前点开的是谁
         model.addAttribute("attrGroups", groupingResolver.labelsFor(me.getFamilyId(), attrPeriodId, expandGroupId)
@@ -208,15 +203,17 @@ public class DashboardController {
 
         // BUG-FIX(2026-05-10):viewCurrency 切换 → fx_rate 缺则即时拉 / 兜底 toast
         String requestedCurrency = viewCurrency;
+        BigDecimal viewRate = BigDecimal.ONE;
         boolean fxFallback = false;
         if (!viewCurrency.equalsIgnoreCase(family.getBaseCurrency())) {
-            boolean hasRate = fxService.getOrFetchRate(me.getFamilyId(), family.getBaseCurrency(), viewCurrency, anchor.getId()).isPresent();
-            if (!hasRate) {
+            var rate = fxService.getOrFetchRate(me.getFamilyId(), family.getBaseCurrency(), viewCurrency, anchor.getId());
+            if (rate.isEmpty() || rate.get().getRate() == null || rate.get().getRate().signum() <= 0) {
                 viewCurrency = family.getBaseCurrency();
                 fxFallback = true;
             } else {
                 // v0.8 BUG-FIX(v08-CCY-INV-2):视图币种可能无账户(纯展示,如 HKD)→ ensureForAccountCurrencies 不覆盖。
                 //   三角换算需每期都有 base→view 行,否则历史期落 1.0 → 切币种比值漂移。全窗口补 base→view。
+                viewRate = rate.get().getRate();
                 fxService.ensureRate(me.getFamilyId(), family.getBaseCurrency(), viewCurrency, ensurePeriodIds);
             }
         }
@@ -226,7 +223,10 @@ public class DashboardController {
                                  filter.rangeEnd(), filter.includeArchived(), filter.accountIds(), viewCurrency);
 
         FactSlice slice = factViewService.load(effectiveFilter);
-        KpiSnapshot kpis = factViewService.kpis(slice);
+        // The comparison needs a prior balance even when the chart only shows one month.
+        FactSlice comparison = momReuse ? slice : factViewService.load(new FactFilter(
+                me.getFamilyId(), family.getPeriodType(), momStart, anchor.getPeriodStart(), false, accountIds, viewCurrency));
+        KpiSnapshot kpis = factViewService.kpis(slice.periodIds().size() < 2 ? comparison : slice);
         List<TrendPoint> trend = factViewService.netWorthTrend(slice);
         List<WaterfallSegment> waterfall = factViewService.incomeExpenseWaterfall(slice);
         List<AllocationSlice> allocation = factViewService.allocationByType(slice, slice.lastPeriodId());
@@ -235,7 +235,7 @@ public class DashboardController {
         Period currentOpen = periodMapper.findCurrentOpen(me.getFamilyId()).orElse(null);
         // v0.10 FR-165/166/167 · 本期「人赚 vs 钱赚」拆解 + 实时收支趋势(view 币种 · 含进行中本月)
         com.family.finance.factview.CashflowBreakdown cfBreak =
-                factViewService.cashflowBreakdown(slice, slice.lastPeriodId());
+                factViewService.liveCashflow(slice, slice.lastPeriodId());
         int cfFilled = householdCashflowService.filledMembersForPeriod(me.getFamilyId(), slice.lastPeriodId());
         int cfTotal = memberMapper.countActiveByFamily(me.getFamilyId());
         CashflowSplitView cashflowSplit = CashflowSplitView.of(kpis.netWorthDelta(), cfBreak, cfFilled, cfTotal,
@@ -263,15 +263,14 @@ public class DashboardController {
         List<com.family.finance.factview.CashflowPoint> cashflowSeries =
                 factViewService.cashflowSeries(slice, 6, livePeriodIds);
         // v0.8 FR-145:MoM/YoY 用 [as-of−12, as-of] 最小窗口算,与显示窗口解耦,缺对比期显数据不足
-        com.family.finance.factview.MomYoy momYoy = momReuse
-                ? factViewService.momYoy(slice)   // v1.2 F · 复用主 slice(窗口已覆盖 12 月)
-                : factViewService.momYoy(new FactFilter(me.getFamilyId(), family.getPeriodType(),
-                        momStart, anchor.getPeriodStart(), false, accountIds, viewCurrency));
+        var momYoy = factViewService.momYoy(comparison);
 
         model.addAttribute("me", me);
         model.addAttribute("nav", navService.load(me));
         model.addAttribute("range", normalizeRange(range));
         model.addAttribute("currency", viewCurrency);
+        model.addAttribute("viewRate", viewRate);
+        model.addAttribute("viewSymbol", metricExplain.symbol(viewCurrency));
         model.addAttribute("ranges", List.of("1M", "3M", "6M", "YTD", "1Y", "ALL"));
         // v0.8:as-of 账期选择(点状 KPI 随之)+ MoM/YoY
         model.addAttribute("asof", anchor.getPeriodStart().toString());
@@ -302,8 +301,7 @@ public class DashboardController {
         //     · 切到 USD → 分子变成 USD 金额,分母还是本位币目标 → 进度凭空翻几倍
         //     · 筛掉一半账户 → 分子腰斩,而目标本来就是全家庭的 → 进度腰斩
         //   而且目标是**朝前看**的(还差几年到 FIRE),按历史 as-of 去算也没有意义。
-        //   所以这里保持「全家庭 · 本位币 · 此刻」,并由页面把这个口径**明说出来**
-        //   —— 与其让它悄悄不一致,不如让它公开地不一致。
+        // 目标使用本位币，切换筛选只影响仪表盘其他指标。
         try {
             model.addAttribute("goalsProgress", goalProgressService.computeAll(me.getFamilyId()));
         } catch (Exception e) {
@@ -334,34 +332,17 @@ public class DashboardController {
             if (calcMap != null) {
                 calcMap.put("emergency", metricExplain.emergencyWithNormal(viewCurrency,
                         kpis.liquidAssets(), kpis.avgExpense(), kpis.emergencyFundMonths(),
-                        normalOpt.get().normalBase()));
+                        normalOpt.get().normalBase().multiply(viewRate).setScale(2, RoundingMode.HALF_EVEN)));
             }
         }
         model.addAttribute("kpiDebtRatio", percent(kpis.debtToAssetRatio()));
         model.addAttribute("kpiDelta", moneyDelta(viewCurrency, kpis.netWorthDelta()));
-        // v0.3:优先用 period.total_*_input(用户在 /entry 第一步填的家庭口径)· fallback v0.2 cash_flow
-        // v1.12 FR-353:|储蓄率| > 500% = 收入分母太小(prod 见过 −2383%)· 显示层降级成一句话 + 补录入口,
-        //   计算侧一个字不动(见 MetricDisplay 的注释)。正常范围的值走原来的 percent(),渲染逐字不变。
-        // v1.18.7 · 储蓄率必须连【哪一期】一起显示。它此前叫「本期储蓄率」,而实际取的是
-        //   「最近一个有 PMC 记录的期」或(兜底时)「最新已关账期」—— 两者都可能不是本期,
-        //   却和实时的净资产/环比挤在同一句话里。维护者定:不改口径,把账期标出来。
-        var savings = householdCashflowService.savingsRateView(me.getFamilyId());
-        BigDecimal savingsRateRaw = savings.rate();
+        BigDecimal savingsRateRaw = cfBreak.savingsRate();
         boolean savingsRateInsufficient = MetricDisplay.ratioAbsurd(savingsRateRaw);
         model.addAttribute("savingsRateInsufficient", savingsRateInsufficient);
         model.addAttribute("savingsRate",
                 savingsRateInsufficient ? MetricDisplay.INSUFFICIENT : percent(savingsRateRaw));
-        model.addAttribute("savingsRatePeriod", savings.periodStart());
-        // 是不是「本期」——是就说本期,不是就点名是哪个账期,不含糊
-        model.addAttribute("savingsRateIsCurrent",
-                currentOpen != null && savings.periodId() != null
-                        && currentOpen.getId().equals(savings.periodId()));
-        // v0.3 新增:月均支出 / 月均收入 KPI(per 用户反馈 2026-05-13 · 用最新口径)
-        model.addAttribute("avgMonthlyExpense", money(viewCurrency, householdCashflowService.avgMonthlyExpense(me.getFamilyId())));
-        model.addAttribute("avgMonthlyIncome", money(viewCurrency, householdCashflowService.avgMonthlyIncome(me.getFamilyId())));
-        int[] filled = householdCashflowService.filledMonthRatio(me.getFamilyId());
-        model.addAttribute("cashflowFilled", filled[0]);
-        model.addAttribute("cashflowTotal", filled[1]);
+        model.addAttribute("savingsRatePeriod", anchor.getPeriodStart());
         // v0.10 · 本期拆解卡 + 实时收支趋势(金额按 view 币种符号预格式化,结构/符号/宽度走视图模型)
         model.addAttribute("cashflowSplit", cashflowSplit);
         model.addAttribute("cashflowSeries", cashflowSeries);
@@ -423,43 +404,15 @@ public class DashboardController {
         BigDecimal realM2 = macroBenchmarkService.m2Averages().defaultValue();
         model.addAttribute("m2Assumption", realM2 != null && realM2.signum() > 0 ? realM2 : new BigDecimal("8.00"));
 
-        // v0.4 FR-60a · 月储蓄能力(从 v0.3 储蓄区拉)+ 收 KPI
-        model.addAttribute("monthlySavingsCapacity",
-            money(viewCurrency, householdCashflowService.medianMonthlySavings(me.getFamilyId())));
 
-        // v0.4.2 · 「钱赚的」二分指标 · 本月资产收益(剔除外部现金流)
-        // 顶替"月储蓄能力"为第 5 KPI · 储蓄能力保留在 /reports 储蓄区
-        // v1.10 FR-327 · 仪表盘按两页分工代表「当月实时」→ 这一格改用 live 口径(锚当前期)。
-        //   v1.6.30 起它锚的是「最新已关账期」,那是为了躲开一个 P0:进行中期收支未录齐时,
-        //   (期末−期初−净流入) 会把还没录的工资整块算成投资收益。维护者拍板:显示实时真实值 +
-        //   把口径和偏差方向讲清楚,而不是藏起来(tech-design v1.10 §6.2)。
-        //   **报表页封板快照仍用 monthlyPnl*(锚已关账期),两套并存互不影响。**
-        java.math.BigDecimal shownPnl = kpis.liveMonthlyPnlAmount() != null
-            ? kpis.liveMonthlyPnlAmount() : kpis.monthlyPnlAmount();
-        java.math.BigDecimal shownPct = kpis.liveMonthlyInvestReturnPct() != null
-            ? kpis.liveMonthlyInvestReturnPct() : kpis.monthlyInvestReturnPct();
+        BigDecimal shownPnl = kpis.liveMonthlyPnlAmount();
+        BigDecimal shownPct = kpis.liveMonthlyInvestReturnPct();
         model.addAttribute("monthlyPnlMoney",
             shownPnl == null ? "—"
                 : (shownPnl.signum() >= 0 ? "+" : "−")
                   + money(viewCurrency, shownPnl.abs()).replaceFirst("^[+−]", ""));
         model.addAttribute("monthlyPnlPctLabel",
             shownPct == null ? "—" : String.format("%+.2f%%", shownPct.doubleValue() * 100));
-        // 这个实时值有多可信,取决于本期收支录了多少 —— 一笔没录时偏差最大(全部 ΔNW 落进"钱赚")
-        boolean noFlowYet = nzz(kpis.liveIncome()).signum() == 0 && nzz(kpis.liveExpense()).signum() == 0;
-        model.addAttribute("liveReturnNoFlow", noFlowYet);
-        model.addAttribute("liveReturnFlowLabel",
-            noFlowYet ? "尚未录入任何收支"
-                : ("已录收入 " + money(viewCurrency, nzz(kpis.liveIncome())).replaceFirst("^[+−]", "")
-                   + " · 支出 " + money(viewCurrency, nzz(kpis.liveExpense())).replaceFirst("^[+−]", "")));
-
-        // v0.4 FR-62c · 应急金不闲置评估(用 LIQUID 类账户合计 vs 应急需求 × 1.5x)
-        Long lastPid = slice.lastPeriodId();
-        BigDecimal liquidAssets = slice.rows().stream()
-            .filter(r -> java.util.Objects.equals(r.periodId(), lastPid))
-            .filter(r -> r.accountLiquidity() == com.family.finance.domain.account.AccountLiquidity.LIQUID)
-            .map(r -> r.endBalanceBase() == null ? BigDecimal.ZERO : r.endBalanceBase())
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal avgExpense = householdCashflowService.avgMonthlyExpense(me.getFamilyId());
         // v0.4.18 · 应急月数 + buffer 倍率改读 ConfigService(默认 6 月 / 1.5x)
         int emergencyMonths = configService.getInt(me.getFamilyId(),
             com.family.finance.service.config.FamilyConfigService.K_EMERGENCY_MONTHS,
@@ -467,7 +420,7 @@ public class DashboardController {
         BigDecimal liquidMultiplier = BigDecimal.valueOf(configService.getDouble(me.getFamilyId(),
             com.family.finance.service.config.FamilyConfigService.K_LIQUID_BUFFER, 1.5));
         var liquidSurplus = com.family.finance.calc.LiquiditySurplus.evaluate(
-            liquidAssets, avgExpense, emergencyMonths, liquidMultiplier);
+            kpis.liquidAssets(), kpis.avgExpense(), emergencyMonths, liquidMultiplier);
         model.addAttribute("liquidSurplus", liquidSurplus);
         model.addAttribute("liquidSurplusMoney", money(viewCurrency, liquidSurplus.surplus()));
 
@@ -542,9 +495,6 @@ public class DashboardController {
      * 阈值与 {@code FamilyDiagnose.EMERGENCY_OUTLIER_MONTHS} 保持一致(36 月)。
      */
     /** v1.10 · 规则移到 SealedSnapshot.emergencyLabel,两页共用一份(报表页也要显示这个 KPI)。 */
-    private static java.math.BigDecimal nzz(java.math.BigDecimal v) {
-        return v == null ? java.math.BigDecimal.ZERO : v;
-    }
 
     private static String emergencyLabel(java.math.BigDecimal months) {
         return com.family.finance.service.report.SealedSnapshot.emergencyLabel(months);

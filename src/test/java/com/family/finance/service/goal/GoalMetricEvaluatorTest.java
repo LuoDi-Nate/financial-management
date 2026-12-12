@@ -71,7 +71,7 @@ class GoalMetricEvaluatorTest {
         var evaluator = new GoalMetricEvaluator(facts);
         var slice = new FactSlice(null, List.of(), List.of(1L, 2L), 2L, List.of(1L));
         when(facts.loadCurrentGoalFacts(eq(1L), any(), eq(11), eq(false))).thenReturn(slice);
-        when(facts.cashflowBreakdown(slice, 2L)).thenReturn(
+        when(facts.liveCashflow(slice, 2L)).thenReturn(
                 new CashflowBreakdown(BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ONE.negate()),
                 new CashflowBreakdown(new BigDecimal("100"), new BigDecimal("25"), new BigDecimal("75")));
         assertThat(evaluator.evaluate(1, GoalMetric.SAVINGS_RATE, Set.of()).value()).isNull();

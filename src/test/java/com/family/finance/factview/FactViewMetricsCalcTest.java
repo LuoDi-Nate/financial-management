@@ -38,11 +38,13 @@ class FactViewMetricsCalcTest {
 
     private static final BigDecimal Z = BigDecimal.ZERO;
 
+    private final com.family.finance.repository.SnapshotMapper snapshots = mock(com.family.finance.repository.SnapshotMapper.class);
+
     private FactViewServiceImpl svc() {
         AccountMapper am = mock(AccountMapper.class);
         when(am.findAllByFamily(anyLong())).thenReturn(java.util.List.of());   // v1.12 · 预实改家庭级批量取账户(原逐个 findById)· 空 → 无 expected → 预实 null,不影响本测
         return new FactViewServiceImpl(mock(FactMapper.class), mock(com.family.finance.repository.PeriodMapper.class), mock(FamilyMapper.class),
-                mock(PeriodMemberCashflowMapper.class), am, mock(ProductCategoryService.class), mock(com.family.finance.repository.SnapshotMapper.class),
+                mock(PeriodMemberCashflowMapper.class), am, mock(ProductCategoryService.class), snapshots,
                 mock(com.family.finance.repository.PeriodAccountAttrMapper.class),
                 new com.family.finance.service.expense.ExpenseLedgerService(
                         mock(com.family.finance.repository.CashFlowMapper.class), mock(PeriodMemberCashflowMapper.class),
@@ -77,6 +79,24 @@ class FactViewMetricsCalcTest {
 
     private AccountPerformance only(FactSlice s) {
         return svc().accountPerformance(s).get(0);
+    }
+
+    @Test
+    void openingTransferOutIsNotDeductedTwice() {
+        when(snapshots.firstAppearingAccountIds(1L, 101L)).thenReturn(List.of(1L));
+        var opening = fact(1, 101, 1, null, "800", "100", "0", "400", "200");
+        var next = fact(1, 102, 2, "800", "750", "0", "0", "0", "100");
+        var p = only(slice(List.of(opening, next), List.of(101L, 102L)));
+        assertThat(p.netPrincipal()).isEqualByComparingTo("700");
+        assertThat(p.cumPnl()).isEqualByComparingTo("50");
+        assertThat(FactViewServiceImpl.openingOf(opening)).isEqualByComparingTo("300");
+    }
+
+    @Test
+    void openingTransferDoesNotInventNegativeCapital() {
+        when(snapshots.firstAppearingAccountIds(1L, 101L)).thenReturn(List.of(1L));
+        var p = only(slice(List.of(fact(1, 101, 1, null, "800", "0", "0", "900", "0")), List.of(101L)));
+        assertThat(p.netPrincipal()).isEqualByComparingTo("900");
     }
 
     @Test

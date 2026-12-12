@@ -25,12 +25,7 @@
             <span th:if="${famMetrics.contains('savings_rate')}"> · </span></span>
           <!-- v1.12 FR-353 · savingsRate 已在 controller 里降级过(|值| > 500% → 「收支数据不足」),
                这里只负责在降级时补一个入口,正常值渲染逐字不变。 -->
-          <!-- v1.18.7 · 储蓄率必须点名账期。它取的是「最近一个有收支记录的期」或(兜底时)
-               「最新已关账期」,两者都可能不是本期 —— 而这一行里的净资产/环比是【实时】的。
-               不标账期就等于让人把上个月的储蓄率读成本月的。 -->
-          <span th:if="${famMetrics.contains('savings_rate')}">储蓄率 <span class="font-mono" th:text="${savingsRate}">—</span><span
-              th:if="${savingsRatePeriod != null}" class="text-ink-subtle"
-              th:text="'(' + ${#temporals.format(savingsRatePeriod,'yyyy-MM')} + ' 账期' + (${savingsRateIsCurrent} ? ' · 进行中' : '') + ')'">(2026-07 账期)</span><th:block
+          <span th:if="${famMetrics.contains('savings_rate')}">储蓄率 <span class="font-mono" th:attr="data-dash-savings=${savingsRatePeriod}" th:text="${savingsRate}">—</span><th:block
               th:if="${savingsRateInsufficient}">(<a th:href="@{${ratioNote.backfillHref()}}"
               class="text-brass-deep hover:underline" th:text="${ratioNote.backfillLabel()}">补录收支</a>)</th:block></span>
         </p>
@@ -173,15 +168,12 @@
     <p class="text-[13px] leading-relaxed text-ink">
       净资产 <b class="font-mono tnum" data-priv th:text="${kpiNetWorth}">¥0</b>,较上期
       <span class="font-mono tnum"
-            th:classappend="${kpiDelta != null and #strings.startsWith(kpiDelta, '-') ? 'num-neg' : 'num-pos'}"
+            th:classappend="${kpiDelta != null and #strings.startsWith(kpiDelta, '−') ? 'num-neg' : 'num-pos'}"
             data-priv th:text="${kpiDelta}">+¥0</span><th:block
         th:if="${momYoy != null and momYoy.momPct != null}">(环比 <span class="font-mono"
             th:classappend="${momYoy.momPct.signum() &lt; 0 ? 'num-neg' : 'num-pos'}"
             th:text="${(momYoy.momPct.signum() &gt; 0 ? '+' : '') + #numbers.formatDecimal(momYoy.momPct,1,2) + '%'}">+2.1%</span>)</th:block>。
-      <!-- v1.18.7 · 原文案写死「本期储蓄率」,而这个数常常来自上一期 ——
-           和同一句话里【实时】的净资产/环比混在一起,读起来全是本月的。改成点名账期。 -->
-      <th:block th:if="${savingsRate != null and famMetrics.contains('savings_rate')}"><span
-          th:text="${savingsRatePeriod == null} ? '储蓄率' : (${savingsRateIsCurrent} ? '本期储蓄率' : (${#temporals.format(savingsRatePeriod,'yyyy-MM')} + ' 账期储蓄率'))">储蓄率</span>
+      <th:block th:if="${famMetrics.contains('savings_rate')}">储蓄率
         <b class="font-mono" th:text="${savingsRate}">—</b><th:block
           th:if="${savingsRateInsufficient}">,<a th:href="@{${ratioNote.backfillHref()}}"
           class="text-brass-deep hover:underline" th:text="${ratioNote.backfillLabel()}">补录收支</a>后才准</th:block>。</th:block>
@@ -201,7 +193,7 @@
       <span class="kpi-eyebrow pr-8">净资产 <th:block th:insert="~{fragments/_kpi-info :: i('总资产 − 总负债。含全部未归档账户(现金/股票/理财/房产/加密/贵金属/保险/其他 与 贷款),按本位币换算。', ${calc.netWorth})}"/></span>
       <div class="kpi-value tnum" data-priv th:text="${kpiNetWorth}">¥0</div>
       <div class="kpi-delta"
-           th:classappend="${kpiDelta != null and kpiDelta.startsWith('+') ? ' num-pos' : (kpiDelta != null and kpiDelta.startsWith('-') ? ' num-neg' : '')}"
+           th:classappend="${kpiDelta != null and kpiDelta.startsWith('+') ? ' num-pos' : (kpiDelta != null and kpiDelta.startsWith('−') ? ' num-neg' : '')}"
            data-priv th:text="${kpiDelta}">—</div>
       </a>
       <button type="button" class="kpi-refresh" aria-label="刷新全家资产" title="刷新全家资产"
@@ -231,22 +223,11 @@
     </a>
     <!-- v0.4.2 新增 · 本月资产收益 · 手机端第 5 个 KPI 跨 2 列居中(col-span-2 sm:col-span-1)-->
     <a th:href="@{/reports}" th:if="${famMetrics.contains('period_return')}" class="kpi-card group no-underline relative hover:bg-card-soft transition-colors col-span-2 sm:col-span-1">
-      <!-- v1.6.30 · 口径期随收益锚点走:进行中的账期收支未录齐,收益类锚最新已关账期 →
-           标题必须显示到底算的是哪个月,否则用户看到 8 月净资产配 7 月收益率无从判断。 -->
-      <!-- v1.10 FR-327 · 标题**永远是「本月资产收益」** —— 仪表盘代表当月实时,
-           不再偷偷换成「资产收益 2026-07」(那会让人以为看的是本月)。 -->
-      <span class="kpi-eyebrow"><span>本月资产收益</span> <th:block th:insert="~{fragments/_kpi-info :: i('(期末净资产 − 期初 − 本月净流入) ÷ 期初。剔除工资,纯投资回报。本月未关账时按已录事实实时计算 —— 还没录的收入(如这个月工资)会被算进投资损益,数值可能虚高;关账后定格并进报表页封板快照。历史口径:最新已关账账期。', ${calc.monthlyPnl})}"/></span>
+      <span class="kpi-eyebrow"><span>本月资产收益</span> <th:block th:insert="~{fragments/_kpi-info :: i('(期末净资产 − 期初净资产 − 净流入 − 开账基线) ÷ 期初净资产', ${calc.monthlyPnl})}"/></span>
       <div class="kpi-value tnum"
            th:classappend="${monthlyPnlPctLabel != null and monthlyPnlPctLabel.startsWith('+') ? ' num-pos' : (monthlyPnlPctLabel != null and monthlyPnlPctLabel.startsWith('-') ? ' num-neg' : '')}"
            th:text="${monthlyPnlPctLabel}">+0.00%</div>
-      <div class="kpi-delta" data-priv th:text="${monthlyPnlMoney} + ' · 剔除收入'">+¥0 · 剔除收入</div>
-      <!-- 口径交代 + 完整度:本期没关账时说清「按已录事实实时算」,并点明偏差方向。
-           一笔收支都没录时最危险(未录的工资会整块落进"钱赚"),那时变 rust 色直说。 -->
-      <div th:if="${kpis != null and kpis.filingInProgress()}" class="font-mono text-[9px] mt-1 leading-snug"
-           th:style="${liveReturnNoFlow} ? 'color:var(--rust)' : 'color:var(--ink-subtle)'">
-        <span th:text="'本月未封板 · ' + ${liveReturnFlowLabel}">本月未封板</span>
-        <span th:if="${liveReturnNoFlow}"><br>该数值几乎等于净资产变动,不宜作为收益判断</span>
-      </div>
+      <div class="kpi-delta" data-priv th:text="${monthlyPnlMoney}">+¥0</div>
     </a>
   </section>
 
@@ -263,9 +244,9 @@
     </div>
     <div class="flex-1 text-xs lg:text-sm">
       <span class="text-ink-soft">实际需求 <b class="tnum" data-priv
-            th:text="${liquidSurplus.emergencyMonths + ' 月 · ¥' + #numbers.formatInteger(liquidSurplus.emergencyNeeded, 0, 'COMMA')}">¥95k</b>
-            · 当前流动资产 <b class="tnum" data-priv th:text="${'¥' + #numbers.formatInteger(liquidSurplus.liquidAssets, 0, 'COMMA')}">¥185k</b>
-            · 超额 <b class="text-brass-deep tnum" data-priv th:text="${liquidSurplusMoney}">¥90k</b> 建议转货币基金获取 ~2% 年化。</span>
+            th:text="${liquidSurplus.emergencyMonths + ' 月 · ' + viewSymbol + #numbers.formatInteger(liquidSurplus.emergencyNeeded, 0, 'COMMA')}">¥95k</b>
+            · 当前流动资产 <b class="tnum" data-priv th:text="${viewSymbol + #numbers.formatInteger(liquidSurplus.liquidAssets, 0, 'COMMA')}">¥185k</b>
+            · 超额 <b class="text-brass-deep tnum" data-priv th:text="${liquidSurplusMoney}">¥90k</b></span>
     </div>
     <!--/* v1.28.2 · 维护者:原来的链接文字是类目代码(MONEY_FUND)加「参考」,看不懂;点过去是一整张产品类目表、找不到说的是哪一行。
          改成人话,并直接定位到「货币基金」那一行(产品类目页按 #cat-<code> 高亮)。 */-->
@@ -392,11 +373,10 @@
           <div class="p-4" style="background:var(--card-soft);border-left:3px solid var(--brass-deep)">
             <div class="font-mono text-[10px] uppercase text-ink-soft tracking-wider">钱赚 · 钱替你赚的</div>
             <div class="font-display text-2xl mt-1 tnum" th:classappend="${cashflowSplit.qianPos()} ? ' num-pos' : ' num-neg'" data-priv th:text="${cfQianLabel}">+¥16,200</div>
-            <p class="font-mono text-[11px] text-ink-subtle mt-2">投资损益 = 净资产变化里剔除收入后的纯回报</p>
+            <p class="font-mono text-[11px] text-ink-subtle mt-2">投资损益 = 净资产变化 − 净流入 − 开账基线</p>
             <p class="font-mono text-[10px] text-ink-subtle mt-1" th:text="${cashflowSplit.qianPos()} ? '市场给的那部分:房产/股票/理财的涨跌。' : '投资浮亏 / 回撤,市场这月没帮上忙。'">市场给的那部分</p>
           </div>
         </div>
-        <p class="font-mono text-[10px] text-ink-subtle mt-3">ΔNW = 人赚 + 钱赚 · 与上面「本月资产收益」同源(那个 KPI 剔除的"收入"就是这里的人赚)。</p>
 
         <!--/* ═══ v1.24 · 本月支出 · 砍得掉吗 ═══
                【为什么是整宽独立块而不是塞在「人赚」那半栏里】
@@ -414,7 +394,7 @@
               <h3 class="font-display text-lg font-medium">本月支出 · 砍得掉吗</h3>
               <span class="font-mono text-[10px] text-ink-subtle">本月至今 · 日常开支</span>
               <b class="font-mono text-[13px] tnum" data-priv
-                 th:text="'¥' + ${#numbers.formatInteger(liveSplit.totalBase(), 0, 'COMMA')}">¥4,200</b>
+                 th:text="${viewSymbol + #numbers.formatInteger(liveSplit.totalBase().multiply(viewRate), 0, 'COMMA')}">¥4,200</b>
               <th:block th:insert="~{fragments/_kpi-info :: i(
                 '本月【到现在为止】已记的日常开支,按刚性 / 弹性 / 一次性拆开。
 【基数不是上面那个「支出」】:上面那行是家庭支出总额(含还贷 / 利息 / 转账给亲属),
@@ -448,7 +428,7 @@
               <span th:text="${p.nature().label}">刚性</span>
               <span class="tnum text-ink-subtle" th:text="${p.pct()} + '%'">38%</span>
               <span class="tnum" data-priv
-                    th:text="'¥' + ${#numbers.formatInteger(p.amountBase(), 0, 'COMMA')}">¥1,600</span>
+                    th:text="${viewSymbol + #numbers.formatInteger(p.amountBase().multiply(viewRate), 0, 'COMMA')}">¥1,600</span>
               <!--/* 负档在条上画不出来(条没有负宽度),图例里却有个负数 ——
                      不标一句的话用户会以为图画错了。不取绝对值:
                      那会把一笔退款画成一笔消费,而且不报错。 */-->
@@ -569,7 +549,7 @@
     <!-- v0.10.4 · 指标筛选 chips:点选即时切列显隐 · localStorage 记住 · 仅 PC 表;
          可选池来源=管理页「指标设置·账户级」;勾选多于最佳列数(7)时表格自动左右横滑 -->
     <div class="flex flex-wrap items-center gap-1.5 mb-2" data-acct-chips
-         th:with="chipDefs=${ { {'xirr','收益率'},{'return_base','本位币年化'},{'cum_pnl','累计损益'},{'net_principal','累计净投入'},{'period_return','本期损益'},{'mom_delta','余额变化'},{'max_drawdown','最大回撤'},{'share_pct','占比'},{'months_held','持有期数'},{'plan_actual','预实'},{'sparkline','近况'} } }">
+         th:with="chipDefs=${ { {'xirr','收益率'},{'return_base','本位币收益率'},{'cum_pnl','累计损益'},{'net_principal','累计净投入'},{'period_return','本期损益'},{'mom_delta','余额变化'},{'max_drawdown','最大回撤'},{'share_pct','占比'},{'months_held','持有期数'},{'plan_actual','预实'},{'sparkline','近况'} } }">
       <span class="font-mono text-[10px] text-ink-subtle mr-0.5">显示指标</span>
       <button type="button" th:each="c : ${chipDefs}" th:if="${acctMetrics.contains(c[0])}"
               th:attr="data-mchip=${c[0]}" th:text="${c[1]}"
@@ -584,9 +564,9 @@
           <th data-sort="text" class="acct-sticky">账户</th>
           <th class="num" data-sort="num">当前价值</th>
           <th class="num" data-sort="num" data-mcol="xirr" th:if="${acctMetrics.contains('xirr')}" title="满 12 期为年化 XIRR(资金加权);不足 12 期显累计收益率,不做单期年化外推。v1.18.7 补注:本页是实时口径,这一列【含进行中账期】——／reports 与 /checkup 的家庭级收益率只算到最新已关账期,两者不同期是有意的。">收益率 <span class="text-ink-subtle">·实时</span></th>
-          <th class="num" data-sort="num" data-mcol="return_base" th:if="${acctMetrics.contains('return_base')}" title="本位币口径(含汇率)· 满 12 期年化,不足 12 期为累计(标「累」)">本位币年化</th>
+          <th class="num" data-sort="num" data-mcol="return_base" th:if="${acctMetrics.contains('return_base')}" title="本位币口径(含汇率)· 满 12 期年化,不足 12 期为累计(标「累」)">本位币收益率</th>
           <th class="num" data-sort="num" data-mcol="cum_pnl" th:if="${acctMetrics.contains('cum_pnl')}">累计损益</th>
-          <th class="num" data-sort="num" data-mcol="net_principal" th:if="${acctMetrics.contains('net_principal')}" title="累计净投入 = Σ(收入−支出+转入−转出)">累计净投入</th>
+          <th class="num" data-sort="num" data-mcol="net_principal" th:if="${acctMetrics.contains('net_principal')}" title="累计净投入 = 期初带入本金 + 后续净收支、净划转和补录本金">累计净投入</th>
           <th class="num" data-sort="num" data-mcol="period_return" th:if="${acctMetrics.contains('period_return')}" title="本期(as-of 期)投资损益">本期损益</th>
           <th class="num" data-sort="num" data-mcol="mom_delta" th:if="${acctMetrics.contains('mom_delta')}" title="余额较上期的变化 = 期末余额 − 上期末余额,含账户间划转与收支;看赚亏请看「本期损益」">余额变化</th>
           <th class="num" data-sort="num" data-mcol="max_drawdown" th:if="${acctMetrics.contains('max_drawdown')}" title="历史最大回撤(峰值→谷底);不足 2 期为—">最大回撤</th>
@@ -656,7 +636,8 @@
               <span th:classappend="${account.planActualDiffPct != null and account.planActualDiffPct.signum() &lt; 0 ? 'num-neg' : (account.planActualDiffPct != null and account.planActualDiffPct.signum() &gt; 0 ? 'num-pos' : '')}"
                     th:text="${account.planActualDiffPct == null ? '—' : ((account.planActualDiffPct.signum() &gt; 0 ? '+' : '') + #numbers.formatDecimal(account.planActualDiffPct, 1, 2) + 'pp')}">—</span><sup
                     th:if="${account.planActualDiffPct != null and account.monthsHeld != null}"
-                    class="text-ink-subtle font-mono text-[8px] ml-0.5" th:title="'实际累计 vs 预期(缩放到同窗口)· 近 ' + ${account.monthsHeld} + ' 月'" th:text="'近'+${account.monthsHeld}+'月'">近N月</sup></td>
+                    th:with="n=${account.monthsHeld < 12 ? account.monthsHeld - 1 : account.monthsHeld}"
+                    class="text-ink-subtle font-mono text-[8px] ml-0.5" th:title="'实际与预期对照 · ' + ${n} + ' 期'" th:text="${account.monthsHeld < 12 ? n+'期' : '年化'}">近N月</sup></td>
           <td class="hidden lg:table-cell" data-mcol="sparkline" data-sort-skip th:if="${acctMetrics.contains('sparkline')}">
             <svg th:if="${account.sparklinePoints != null}"
                  th:classappend="${account.sparklineTrend == 'down' ? 'sparkline-neg' : 'sparkline-pos'}"
@@ -701,7 +682,7 @@
                  th:text="${account.accountName}">账户</a>
             </div>
             <div class="font-mono text-[11px] text-ink-subtle mt-0.5">
-              <span data-priv th:text="${account.currentValue == null ? '—' : T(com.family.finance.service.MoneyFormat).intSigned('¥', account.currentValue)}">¥0</span>
+              <span data-priv th:text="${account.currentValue == null ? '—' : T(com.family.finance.service.MoneyFormat).intSigned(viewSymbol, account.currentValue)}">¥0</span>
               · <span th:text="${account.xirr == null ? '收益率—' : ('收益率 ' + #numbers.formatDecimal(account.xirr * 100, 1, 2) + '%')}">收益率—</span>
             </div>
           </div>
@@ -725,7 +706,7 @@
           <div class="flex justify-between" data-mcol="max_drawdown" th:if="${acctMetrics.contains('max_drawdown')}"><dt class="text-ink-subtle">最大回撤</dt><dd th:text="${account.maxDrawdownPct == null ? '—' : (#numbers.formatDecimal(account.maxDrawdownPct, 1, 1) + '%')}">—</dd></div>
           <div class="flex justify-between" data-mcol="share_pct" th:if="${acctMetrics.contains('share_pct')}"><dt class="text-ink-subtle">占比</dt><dd th:text="${account.sharePct == null ? '—' : (#numbers.formatDecimal(account.sharePct, 1, 1) + '%')}">—</dd></div>
           <div class="flex justify-between" data-mcol="months_held" th:if="${acctMetrics.contains('months_held')}"><dt class="text-ink-subtle">持有期数</dt><dd th:text="${account.monthsHeld == null ? '—' : account.monthsHeld}">—</dd></div>
-          <div class="flex justify-between" data-mcol="return_base" th:if="${acctMetrics.contains('return_base') and account.returnBase != null}"><dt class="text-ink-subtle">本位币年化</dt>
+          <div class="flex justify-between" data-mcol="return_base" th:if="${acctMetrics.contains('return_base') and account.returnBase != null}"><dt class="text-ink-subtle">本位币收益率</dt>
             <dd th:text="${#numbers.formatDecimal(account.returnBase * 100,1,2) + '%'}">—</dd></div>
           <div class="flex justify-between" data-mcol="plan_actual" th:if="${acctMetrics.contains('plan_actual') and account.expectedReturnPct != null}"><dt class="text-ink-subtle">预实(实际−预期)</dt>
             <dd th:classappend="${account.planActualDiffPct == null ? '' : (account.planActualDiffPct.signum() &lt; 0 ? 'num-neg' : 'num-pos')}"

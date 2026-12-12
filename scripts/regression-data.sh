@@ -646,10 +646,11 @@ printf '%s' "$ATTR" | grep -q 'attrWaterfall' && ok "归因-片段正常渲染" 
 LAST_STATUS="$(db "SELECT status FROM period WHERE family_id=$FAM ORDER BY period_start DESC LIMIT 1")"
 echo "  最后一期状态=$LAST_STATUS"
 if [ "$LAST_STATUS" = "OPEN" ]; then
-  printf '%s' "$ATTR" | grep -q '还在填报中' && ok "归因-填报中时页面明示【实时口径】" \
-    || bad "归因-填报中时页面明示【实时口径】" "应出现「YYYY-MM 还在填报中 · 实时口径」"
-  printf '%s' "$ATTR" | grep -q '本月已录' && ok "归因-给出已录收支(让人判断钱赚有多虚高)" \
-    || bad "归因-给出已录收支" "应出现「本月已录 收入 … 支出 …」"
+  ATTR_PERIOD="$(db "SELECT period_start FROM period WHERE family_id=$FAM AND status='OPEN' ORDER BY period_start DESC LIMIT 1")"
+  printf '%s' "$ATTR" | grep -qF "data-period=\"$ATTR_PERIOD\"" && ok "归因-账期与进行期一致" \
+    || bad "归因-账期与进行期一致" "归因没有采用选中的账期"
+  printf '%s' "$ATTR" | grep -qF 'data-currency="CNY"' && ok "归因-默认币种" \
+    || bad "归因-默认币种" "合成家庭应按人民币展示"
   printf '%s' "$ATTR" | grep -q '归因锚定' \
     && bad "归因-不该再说「锚定上个月」" "v1.18.3 已锚回当月,这句文案是旧的" \
     || ok "归因-旧的「锚定上个月」文案已移除"
@@ -840,10 +841,11 @@ DS_CLOSED="$(db "SELECT id FROM period WHERE family_id=$FAM AND status='CLOSED' 
 DS_ACC="$(db "SELECT id FROM account WHERE family_id=$FAM AND type='CASH' AND archived_at IS NULL ORDER BY id LIMIT 1")"
 DS_CAT="$(db "SELECT category_code FROM cash_flow WHERE kind='EXPENSE' AND deleted_at IS NULL LIMIT 1")"
 
-# ① 储蓄率必须点名账期 —— 此前写死「本期储蓄率」,而它常常取的是上一期
+# ① 储蓄率跟随选中的账期，默认取进行期
 DASH="$(GET /dashboard)"
-case "$DASH" in *'账期)'*|*'账期储蓄率'*) ok "仪表盘-储蓄率点名了账期" ;;
-  *) bad "仪表盘-储蓄率点名了账期" "副标题/一句话里没有「(YYYY-MM 账期)」—— 又变回把上月读成本月" ;; esac
+DS_MONTH="$(db "SELECT period_start FROM period WHERE family_id=$FAM AND id=$DS_PID")"
+printf '%s' "$DASH" | grep -qF "data-dash-savings=\"$DS_MONTH\"" && ok "仪表盘-储蓄率取进行期" \
+  || bad "仪表盘-储蓄率应与进行期一致" "缺少进行期标记"
 
 # ② 净资产趋势要标出进行中的那一期(收支趋势早就这么做了,净资产趋势一直没有)
 case "$DASH" in *'\u00B7 \u8FDB\u884C\u4E2D'*|*'· 进行中'*) ok "仪表盘-净资产趋势标出进行中那一期" ;;
@@ -934,8 +936,8 @@ case "$DSHP" in *'本月资产收益'*) ok "封板-仪表盘标题固定为「�
                 *) bad "封板-仪表盘收益格标题不对" "FR-327" ;; esac
 OPEN_N="$(db "SELECT COUNT(*) FROM period WHERE family_id=$FAM AND status='OPEN'")"
 if [ "${OPEN_N:-0}" -gt 0 ]; then
-  case "$DSHP" in *'本月未封板'*) ok "封板-进行中期给出口径交代「本月未封板」" ;;
-                  *) ok "封板-当前 OPEN 期不在仪表盘窗口内(跳过口径交代断言)" ;; esac
+  case "$DSHP" in *'本月未封板'*) bad "仪表盘-多余的封板提示" "只展示实时收益" ;;
+                  *) ok "仪表盘-收益卡无封板提示" ;; esac
 fi
 
 # ════════════════════════════════════════════════════════════════════

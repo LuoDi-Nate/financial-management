@@ -201,12 +201,13 @@ async function insights(ui) {
 }
 async function dashboardStrip(ui,goal,date,label){
   await ui.goto('/dashboard');
-  const card=ui.page.locator(`a[href="/goals/${goal}"]`).filter({has:ui.page.locator('[data-estimate-dashboard]')});
-  await ui.assert((await card.innerText()).includes('预计 '+date),label+'仪表盘采用同一预计月份');
-  await ui.assert(!/当前退休计划|修订|配置已完成/.test(await card.innerText()),label+'目标条不再显示退休配置状态');
+  const card=ui.page.locator(`[data-goal-strip-card] > a[href="/goals/${goal}"]`);
+  const visible=await card.innerText();
+  await ui.assert(visible.includes('50.0%') && visible.includes('500.0万 / 1000.0万'),label+'首页显示进度和当前值、目标值');
+  await ui.assert(!/预计|还剩|截至|当前退休计划|修订|配置已完成|未定稿|未封板/.test(visible),label+'首页目标保持精简');
   const axis=await card.locator('[data-goal-strip-axis]').boundingBox();
-  const etaBox=await card.locator('[data-estimate-dashboard]').boundingBox();
-  await ui.assert(axis&&etaBox&&Math.abs(axis.x+axis.width-etaBox.x-etaBox.width)<=1&&etaBox.y>=axis.y+axis.height-1,label+'预计时间位于进度轴右下角');
+  const values=await card.locator('.goal-strip-values').boundingBox();
+  await ui.assert(axis&&values&&Math.abs(axis.x-values.x)<=1&&values.y>=axis.y+axis.height-1,label+'分子分母显示在进度条下方');
   await ui.assert(await ui.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+'目标条无横向溢出');
   await card.screenshot({path:'/tmp/finance-v140-review/dashboard-strip-'+label+'.png'});
   const pageUrl=ui.page.url();
@@ -325,9 +326,9 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   await ui.goto('/dashboard');
   const returnCard = ui.page.locator('[data-goal-strip-card]').filter({has:ui.page.locator(`a[href="/goals/${returnGoal}"]`)});
   const returns = await returnCard.innerText();
-  await ui.assert(returns.includes('累计收益') && returns.includes('截至 '+cutoff) &&
-    returns.includes('200.0% / 7.0%') && returns.includes('账期未定稿') && returns.includes('未满一年'),
-    '仪表盘收益计入进行期估值，标记为未定稿');
+  await ui.assert(returns.includes('200.0% / 7.0%') && !/累计收益|截至|账期未定稿|未满一年|还剩|长期|达标/.test(returns),
+    '仪表盘保留正在累计的收益和年度目标，详情包含口径');
+  await ui.assert((await returnCard.locator('.goal-strip-progress').innerText()).trim()==='—','短期累计不伪造全年完成率');
   await ui.assert(await returnCard.locator('[data-goal-strip-axis]').count()===0,'短期累计不对比年度目标进度');
   await returnCard.getByText('合成收益率目标', {exact:true}).click();
   await ui.page.waitForURL(`**/goals/${returnGoal}`);
@@ -377,11 +378,22 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   const savingsGoal = db.num(`SELECT id FROM family_goal WHERE family_id=${state.family} AND metric='SAVINGS_RATE'`);
   await ui.goto('/dashboard');
   const savings = ui.page.locator('[data-goal-strip-card]').filter({has:ui.page.locator(`a[href="/goals/${savingsGoal}"]`)});
-  await ui.assert((await savings.innerText()).includes('暂无当期收入'),'无当期收入时储蓄率不显示成零');
+  await ui.assert((await savings.innerText()).includes('— / 60.0%') && await savings.locator('[data-goal-strip-axis]').count()===0,'缺收入时不伪造当前值和进度');
+  await ui.assert((await ui.page.locator('[data-dash-savings]').innerText()).trim()==='—','首页不借用历史月份的储蓄率');
   db.raw(`INSERT INTO period_member_cashflow(family_id,period_id,member_id,total_income_input,total_expense_input)
     SELECT family_id,id,${state.member},80000,20000 FROM period WHERE family_id=${state.family} AND status='OPEN'`);
   await ui.goto('/dashboard');
   await ui.assert((await savings.innerText()).includes('75.0% / 60.0%'),'已入账的当期收支立即更新储蓄率');
+  await ui.assert((await ui.page.locator('[data-dash-savings]').innerText()).trim()==='75.0%','储蓄率和本期目标使用同一收支');
+  const currentReturn=await ui.page.locator('.kpi-card').filter({hasText:'本月资产收益'}).locator('.kpi-value').innerText();
+  const emergency=await ui.page.locator('.kpi-card').filter({hasText:'紧急储备'}).locator('.kpi-value').innerText();
+  await ui.goto('/dashboard?range=1M');
+  await ui.assert(currentReturn!=='—' && (await ui.page.locator('.kpi-card').filter({hasText:'本月资产收益'}).locator('.kpi-value').innerText())===currentReturn,'1M 仍使用上期余额计算本月收益');
+  await ui.assert(await ui.page.evaluate(()=>window.financeCharts?.netWorth?.data?.labels?.length===1),'1M 图表只有所选月份');
+  await ui.goto('/dashboard?currency=USD');
+  await ui.assert((await ui.page.locator('.kpi-card').filter({hasText:'紧急储备'}).locator('.kpi-value').innerText())===emergency,'外币视图紧急储备月数保持一致');
+  await ui.assert((await ui.page.locator('[data-money-fund-link]').locator('..').innerText()).includes('$30,000'),'美元视图下储备需求使用月均支出的同币种金额');
+  await ui.goto('/dashboard');
   await ui.assert((await returnCard.innerText()).includes('183.3% / 7.0%'),'当期净流入从实时投资收益中扣除');
   await ui.goto(`/goals/${state.goal}/retirement?tab=plan`);
   await ui.click('#retire-scope > summary','打开家庭资金范围');

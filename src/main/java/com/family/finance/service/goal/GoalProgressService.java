@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -279,7 +280,10 @@ public class GoalProgressService {
             // v1.11.1 · 比率类目标保留 **1 位小数**。原来 setScale(0) 把储蓄率 8.4% 显示成 8%、
               //   0.4% 显示成 0% —— 维护者反馈「0%/8% 不够直观」:整数化之后月度推进(几个零点几)
               //   全被吃掉,条带上看不出任何变化。金额类本来就是 N.N万,已有 1 位小数。
-              if (isRate()) return v.setScale(1, java.math.RoundingMode.HALF_UP).toPlainString() + "%";
+            if (isRate()) return v.setScale(1, RoundingMode.HALF_UP).toPlainString() + "%";
+            if (metric == GoalMetric.EMERGENCY_MONTHS) return v.setScale(1, RoundingMode.HALF_UP).toPlainString() + "月";
+            if (v.abs().compareTo(BigDecimal.valueOf(10000)) < 0)
+                return v.stripTrailingZeros().toPlainString();
             return v.divide(java.math.BigDecimal.valueOf(10000), 1, java.math.RoundingMode.HALF_UP).toPlainString() + "万";
         }
     }

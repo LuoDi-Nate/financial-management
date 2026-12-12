@@ -191,6 +191,7 @@ public class FactViewServiceImpl implements FactViewService {
         //   注意:进行中期的收支典型是没录齐的,那时未录的收入会被公式归到投资损益名下 →
         //   数值会**虚高**。所以同时给出 liveIncome/liveExpense,让页面能把可信度说清楚
         //   (维护者拍板:显示真实值 + 说明口径,而不是藏起来 · tech-design v1.10 §6.2)。
+        CashflowBreakdown liveCf = liveCashflow(slice, last);
         BigDecimal livePnlAmount = null;
         BigDecimal livePnlPct = null;
         BigDecimal livePrevNetWorth = previous == null ? null : netWorth(slice, previous);
@@ -198,11 +199,10 @@ public class FactViewServiceImpl implements FactViewService {
             var live = com.family.finance.calc.InvestmentReturnCalculator.monthly(
                     livePrevNetWorth,
                     netWorth.subtract(openingBaselineLast),
-                    pmcFirstNetInflow(slice, last));
+                    liveCf.netInflow());
             livePnlAmount = live.pnlAmount();
             livePnlPct = live.pnlPct();
         }
-        CashflowBreakdown liveCf = cashflowBreakdown(slice, last);
 
         return new KpiSnapshot(netWorth, totalAssets, totalLiabilities, emergencyMonths, debtRatio, delta, deltaPct,
             monthlyPnlAmount, monthlyInvestReturnPct, annualizedInvestReturnPct, ytdInvestPnl,
@@ -252,7 +252,7 @@ public class FactViewServiceImpl implements FactViewService {
         int from = Math.max(0, ids.size() - n);
         List<CashflowPoint> out = new ArrayList<>();
         for (Long pid : ids.subList(from, ids.size())) {
-            CashflowBreakdown b = cashflowBreakdown(slice, pid);
+            CashflowBreakdown b = liveCashflow(slice, pid);
             out.add(new CashflowPoint(pid, label(slice, pid), b.income(), b.expense(), b.netInflow(),
                     livePeriodIds != null && livePeriodIds.contains(pid)));
         }
@@ -577,7 +577,7 @@ public class FactViewServiceImpl implements FactViewService {
         return TwrCalculator.cumulative(familyTwrPoints(slice, periodIds, true)).orElse(null);
     }
 
-    private List<TwrCalculator.TwrPoint> familyTwrPoints(FactSlice slice, List<Long> ids, boolean useRecordedFuturesPnl) {
+    private List<TwrCalculator.TwrPoint> familyTwrPoints(FactSlice slice, List<Long> ids, boolean live) {
         List<TwrCalculator.TwrPoint> points = new ArrayList<>();
         for (int i = 1; i < ids.size(); i++) {
             Long previous = ids.get(i - 1);
@@ -587,8 +587,8 @@ public class FactViewServiceImpl implements FactViewService {
                     netWorth(slice, current),
                     // v0.13 · 开账基线并入当期外部流入 → TWR 不因补录存量账户跳升
                     // v1.6.29 修 · 同 familyXirr:外部净流入统一走 pmcFirstNetInflow(与「人赚」同源)
-                    pmcFirstNetInflow(slice, current)
-                            .add(openingBaseline(slice, current, useRecordedFuturesPnl))
+                    (live ? liveCashflow(slice, current).netInflow() : pmcFirstNetInflow(slice, current))
+                            .add(openingBaseline(slice, current, live))
             ));
         }
         return points;
@@ -810,12 +810,11 @@ public class FactViewServiceImpl implements FactViewService {
                         .add(nz(r.principalAdjBase())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_EVEN);
         // v0.13 · 窗口内首次出现的账户:首期期末余额 = 带入本金,计入净投入(否则"净投入≈0 却有大额市值"不自洽)
-        //   v1.28.1 · 带入本金 = 首期的开账基线(期末 − 首期转入 + 首期转出),与家庭级同一个函数。
-        //   原来加整笔期末余额,而首期的转入又在上面的 Σ 里加了一遍 —— 新开账户从老账户转进一笔钱,
-        //   「累计净投入」就成了这笔钱的两倍。
-        if (newInWindow.contains(first.accountId()) && !filled.isEmpty()
-                && filled.get(0).endBalanceBase() != null) {
-            netPrincipal = netPrincipal.add(openingOf(filled.get(0))).setScale(2, RoundingMode.HALF_EVEN);
+        // 首期期末已扣转出。家庭开账基线不加回转出，账户净投入也不能再扣一次。
+        if (newInWindow.contains(first.accountId()) && !filled.isEmpty()) {
+            var opening = filled.getFirst();
+            netPrincipal = netPrincipal.add(openingOf(opening, BigDecimal.ZERO, true))
+                    .setScale(2, RoundingMode.HALF_EVEN);
         }
         BigDecimal latestPnl = latest.periodPnlBase();
 
@@ -1134,13 +1133,17 @@ public class FactViewServiceImpl implements FactViewService {
         return openingBaseline(slice, periodId, false);
     }
 
-    private BigDecimal openingBaseline(FactSlice slice, Long periodId, boolean useRecordedFuturesPnl) {
+    private BigDecimal openingBaseline(FactSlice slice, Long periodId, boolean live) {
         if (periodId == null) return BigDecimal.ZERO;
         BigDecimal adj = slice.rows().stream()
                 .filter(row -> Objects.equals(row.periodId(), periodId))
                 .map(AccountPeriodFact::principalAdjBase)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (live) {
+            adj = adj.add(sumMeasure(slice, periodId, AccountPeriodFact::cashAdjustIncomeBase))
+                    .subtract(sumMeasure(slice, periodId, AccountPeriodFact::cashAdjustExpenseBase));
+        }
         java.util.Set<Long> ids = firstAppearingIn(slice.filter().familyId(), periodId);
         if (ids.isEmpty()) return adj.signum() == 0 ? BigDecimal.ZERO : adj.setScale(2, RoundingMode.HALF_EVEN);
         var openingRows = slice.rows().stream()
@@ -1148,7 +1151,7 @@ public class FactViewServiceImpl implements FactViewService {
                 .filter(row -> ids.contains(row.accountId()))
                 .toList();
         // A confirmed auto-valuation delta is already in the balance. Exclude it from opening capital.
-        Map<Long, BigDecimal> futures = useRecordedFuturesPnl && openingRows.stream()
+        Map<Long, BigDecimal> futures = live && openingRows.stream()
                 .anyMatch(row -> row.accountType() == AccountType.FUTURES && row.endBalanceBase() != null)
                 ? recordedFuturesValuation(slice.filter().familyId(), periodId) : Map.of();
         return openingRows.stream()
@@ -1204,8 +1207,13 @@ public class FactViewServiceImpl implements FactViewService {
     }
 
     private static BigDecimal openingOf(AccountPeriodFact row, BigDecimal recordedFuturesPnl) {
+        return openingOf(row, recordedFuturesPnl, false);
+    }
+
+    private static BigDecimal openingOf(AccountPeriodFact row, BigDecimal recordedFuturesPnl, boolean accountPrincipal) {
         if (row == null || row.endBalanceBase() == null) return null;
         BigDecimal in = row.transferInBase() == null ? BigDecimal.ZERO : row.transferInBase();
+        if (accountPrincipal) in = in.subtract(nz(row.transferOutBase()));
         BigDecimal netFlow = (row.incomeBase() == null ? BigDecimal.ZERO : row.incomeBase())
                 .subtract(row.expenseBase() == null ? BigDecimal.ZERO : row.expenseBase());
         // 首期既没有转入、也没有挂在账户上的收支 → 与原来逐字相同(零差异基线守着)

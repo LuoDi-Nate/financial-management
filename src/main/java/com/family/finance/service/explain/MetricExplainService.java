@@ -328,41 +328,27 @@ public class MetricExplainService {
     }
 
     /**
-     * v1.6.30 · 加 anchorMonth / filingInProgress 两个入参。
-     *
-     * <p>收益类指标锚「最新已关账期」而非最后一期,所以 tooltip 必须说清算的是哪一期 ——
-     * 否则用户看到卡片上是 8 月的净资产、收益率却是 7 月的,无从判断哪个对。</p>
-     */
-    /**
-     * v1.10 FR-327 · 仪表盘的「本月资产收益」tooltip —— **实时本月**口径。
-     *
-     * <p>与卡片上显示的数字同源(都取 live* 字段)。未关账时明说是按已录事实算的,
-     * 并点出偏差方向:还没录的收入会被算进投资损益 → 数值可能虚高。
-     * 这是维护者拍板的口径(显示真实值 + 讲清口径,而不是藏起来)。</p>
+     * Dashboard uses the current balance and the same opening capital as its cashflow split.
      */
     private String liveMonthlyPnlCalc(String ccy, KpiSnapshot k) {
         // live 口径缺失(兼容构造器 / 老调用路径)→ **原样委托回锚已关账期的实现**。
         //   不能拿 liveIncome−liveExpense 当净流入硬算:那两个字段为 null 时会算出 ¥0,
         //   而百分比是用另一个净流入得出的 → tooltip 自相矛盾(发布预检的 mvn test 抓到过这一条)。
-        if (k.liveMonthlyInvestReturnPct() == null) {
+        if (k.liveIncome() == null && k.liveExpense() == null) {
             return monthlyPnlCalc(ccy, k.returnAnchorNetWorth(), k.prevNetWorth(), k.lastNetInflow(),
                     k.monthlyInvestReturnPct(), k.returnAnchorMonth(), k.filingInProgress());
         }
         BigDecimal pct = k.liveMonthlyInvestReturnPct();
-        if (k.netWorthDelta() == null) {
+        if (k.netWorthDelta() == null || pct == null) {
             return "上期净资产缺失或为 0,暂无法计算本月资产收益率";
         }
         BigDecimal open = k.netWorth().subtract(k.netWorthDelta());
-        BigDecimal closeExOb = k.netWorth().subtract(
-                k.openingBaselineLast() == null ? BigDecimal.ZERO : k.openingBaselineLast());
+        BigDecimal baseline = k.openingBaselineLast() == null ? BigDecimal.ZERO : k.openingBaselineLast();
         BigDecimal inflow = (k.liveIncome() == null ? BigDecimal.ZERO : k.liveIncome())
                 .subtract(k.liveExpense() == null ? BigDecimal.ZERO : k.liveExpense());
-        String head = k.filingInProgress()
-                ? "本月尚未关账 · 按已录事实实时计算(还没录的收入会被算进投资损益,数值可能虚高)· "
-                : "本月已关账 · 数值已定格 · ";
-        return head + "(期末净资产 " + money(ccy, closeExOb) + " − 期初 " + money(ccy, open)
-                + " − 本月净流入 " + signedMoney(ccy, inflow) + ") ÷ 期初 " + money(ccy, open)
-                + " = " + pct2Signed(pct);
+        return "(期末净资产 " + money(ccy, k.netWorth()) + " − 期初 " + money(ccy, open)
+                + " − 本月净流入 " + signedMoney(ccy, inflow) + " − 开账基线 " + signedMoney(ccy, baseline)
+                + ") ÷ 期初 " + money(ccy, open) + " = " + pct2Signed(pct);
     }
 
     private String monthlyPnlCalc(String ccy, BigDecimal netWorth, BigDecimal prevNetWorth,

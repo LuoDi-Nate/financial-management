@@ -9,7 +9,6 @@ import com.family.finance.domain.account.AccountType;
 import com.family.finance.domain.family.Family;
 import com.family.finance.factview.AccountPerformance;
 import com.family.finance.factview.AllocationSlice;
-import com.family.finance.factview.DecompositionPoint;
 import com.family.finance.factview.FactSlice;
 import com.family.finance.factview.FactViewService;
 import com.family.finance.factview.KpiSnapshot;
@@ -141,10 +140,10 @@ public class AssetInsightService {
             // v1.30 · + 基金账户
             BigDecimal financialSum = sumByTypes(perf, AccountType.CASH, AccountType.STOCK,
                     AccountType.WEALTH, AccountType.CRYPTO, AccountType.METAL, AccountType.INSURANCE,
-                    AccountType.FUND);
+                    AccountType.FUND, AccountType.FUTURES);
             BigDecimal propertySum = sumByTypes(perf, AccountType.PROPERTY);
             BigDecimal weightedLoanRate = weightedLoanRate(perf, accounts);
-            BigDecimal assetAnnualReturn = kpi.annualizedInvestReturnPct();
+            BigDecimal assetAnnualReturn = annualReturnPercent(slice);
             BalanceSheetHealth.Result balanceSheet = BalanceSheetHealth.evaluate(
                     financialSum, propertySum, kpi.totalLiabilities(), kpi.totalAssets(),
                     weightedLoanRate, assetAnnualReturn);
@@ -160,8 +159,10 @@ public class AssetInsightService {
 
             // —— 行为体检 ——(净资产序列是家底,吃全量;集中度序列跟范围)
             List<TrendPoint> trend = factViewService.netWorthTrend(slice);
-            List<DecompositionPoint> decomp = factViewService.principalVsReturnDecomposition(slice);
-            List<BehaviorHeuristics.Point> behaviorSeries = buildBehaviorSeries(trend, decomp);
+            List<BehaviorHeuristics.Point> behaviorSeries = trend.stream()
+                    .map(t -> new BehaviorHeuristics.Point(t.value(),
+                            factViewService.liveCashflow(slice, t.periodId()).netInflow()))
+                    .toList();
             List<BigDecimal> concSeries = buildConcentrationSeries(scoped);
             List<BehaviorHeuristics.Signal> behaviorSignals =
                     BehaviorHeuristics.detect(behaviorSeries, concSeries, BEHAVIOR_MIN_PERIODS);
@@ -188,6 +189,30 @@ public class AssetInsightService {
 
     public AssetInsight compute() {
         return compute(FAMILY_ID);
+    }
+
+    // Loan APR is in percent points. Only compare it to a complete, consecutive year.
+    BigDecimal annualReturnPercent(FactSlice slice) {
+        var filter = slice.filter();
+        var ids = slice.closedPeriodIds();
+        if (ids == null || ids.isEmpty() || filter.periodType() != com.family.finance.domain.period.PeriodType.MONTHLY
+                || filter.accountIds() != null) return null;
+        if (ids.size() < 13) {
+            var end = slice.periodStartOf(ids.getLast());
+            if (end == null) return null;
+            slice = factViewService.load(new com.family.finance.factview.FactFilter(filter.familyId(),
+                    filter.periodType(), end.minusMonths(12), end, false, null, filter.viewCurrency()));
+            ids = slice.closedPeriodIds();
+            if (ids.size() < 13) return null;
+        }
+        var year = ids.subList(ids.size() - 13, ids.size());
+        for (int i = 0; i < 12; i++) {
+            var start = slice.periodStartOf(year.get(i));
+            if (start == null || !start.plusMonths(1).equals(slice.periodStartOf(year.get(i + 1)))
+                    || factViewService.balanceAt(slice, year.get(i)).netWorth().signum() <= 0) return null;
+        }
+        var rate = factViewService.cumulativeFamilyTwr(slice, year);
+        return rate == null ? null : rate.movePointRight(2);
     }
 
     // ---------------- 集中度 ----------------
@@ -274,30 +299,6 @@ public class AssetInsightService {
         }
         if (balanceSum.signum() <= 0) return null;
         return weightedSum.divide(balanceSum, 3, RoundingMode.HALF_UP);
-    }
-
-    // ---------------- 行为序列 ----------------
-    /** 把净资产趋势 + 累计净流入分解拼成逐期 (净资产, 当期净流入) 序列。 */
-    private List<BehaviorHeuristics.Point> buildBehaviorSeries(List<TrendPoint> trend,
-                                                               List<DecompositionPoint> decomp) {
-        List<BehaviorHeuristics.Point> out = new ArrayList<>();
-        if (trend == null || trend.isEmpty()) return out;
-        // 当期净流入 = 累计净流入逐期差分(decomp 与 trend 同期序)
-        List<BigDecimal> netInflows = new ArrayList<>();
-        BigDecimal prevCum = null;
-        if (decomp != null) {
-            for (DecompositionPoint d : decomp) {
-                BigDecimal cum = d.cumulativeNetInflow() == null ? BigDecimal.ZERO : d.cumulativeNetInflow();
-                netInflows.add(prevCum == null ? cum : cum.subtract(prevCum));
-                prevCum = cum;
-            }
-        }
-        for (int i = 0; i < trend.size(); i++) {
-            BigDecimal nw = trend.get(i).value();
-            BigDecimal inflow = i < netInflows.size() ? netInflows.get(i) : BigDecimal.ZERO;
-            out.add(new BehaviorHeuristics.Point(nw, inflow));
-        }
-        return out;
     }
 
     /** 逐期「最大资产类目占比 %」序列 —— 喂 CONCENTRATION_RISING 信号。 */

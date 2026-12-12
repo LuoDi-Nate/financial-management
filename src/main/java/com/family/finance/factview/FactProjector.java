@@ -56,8 +56,16 @@ public final class FactProjector {
                 periodPnlBase,
                 fx.setScale(6, RoundingMode.HALF_EVEN),
                 principalAdjOrig,
-                PnlCalculator.toBase(principalAdjOrig, fx)
+                PnlCalculator.toBase(principalAdjOrig, fx),
+                adjustmentBase(incomeOrig, row.cashAdjustIncome(), fx),
+                adjustmentBase(expenseOrig, row.cashAdjustExpense(), fx)
         );
+    }
+
+    // Reconcile with the rounded account total even when a FX conversion lands on half a cent.
+    private static BigDecimal adjustmentBase(BigDecimal total, BigDecimal adjustment, BigDecimal fx) {
+        if (adjustment == null || adjustment.signum() == 0) return BigDecimal.ZERO;
+        return PnlCalculator.toBase(total, fx).subtract(PnlCalculator.toBase(total.subtract(adjustment), fx));
     }
 
     public static AccountClass classOf(AccountType type) {

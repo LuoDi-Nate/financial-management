@@ -4,7 +4,7 @@
 <!-- v1.2 · 归因复盘 fragment(prd v1.2 主题A · D1 卡内展开 · HTMX 懒加载)
      数据:attr(Result)/attrGroupedJson/attrTrendJson/attrDims/attrDim
      XSS:innerHTML 动态值(账户名/维值)一律 esc();金额为数字格式化输出 -->
-<div th:fragment="section" id="attribution-section">
+<div th:fragment="section" id="attribution-section" th:attr="data-period=${attrAsof},data-currency=${attrCurrency}">
   <div class="border-t border-rule mt-4 pt-4">
     <div class="flex items-center gap-2 flex-wrap mb-2">
       <span class="font-mono text-[10px] tracking-[0.14em] uppercase text-ink-subtle">归因 · 钱赚按</span>
@@ -14,23 +14,10 @@
               th:attr="hx-get=@{/dashboard/attribution(asof=${attrAsof},dim=${d.key},currency=${attrCurrency},accounts=${attrAccountsCsv})}"
               hx-target="#attribution-section" hx-swap="outerHTML"
               th:text="${d.value}">账户</button>
-      <span class="ml-auto font-mono text-[10px] text-ink-subtle" th:if="${attr.unattributed().abs().intValue() > 1}">
-        未归因 <span data-priv th:text="${'¥' + #numbers.formatInteger(attr.unattributed(), 0, 'COMMA')}">¥0</span></span>
+      <span class="ml-auto font-mono text-[10px] text-ink-subtle" th:if="${attr.unattributed().abs() > 1}">
+        未归因 <span data-priv th:text="${attrSymbol + #numbers.formatInteger(attr.unattributed(), 0, 'COMMA')}">¥0</span></span>
     </div>
 
-    <!-- v1.18.3 · 归因锚【当月实时】(上月关账时点 → 现在),与上面的「人赚 vs 钱赚」卡同一期。
-         v1.18.1 曾把它挪到上个已关账月,结果同一屏出现两个月份,用户拿本月印象去对上月的数 ——
-         维护者实际撞上了。锚回当月之后风险换了一种:收支还没录齐时,未录的收入会被算进「钱赚」。
-         照 v1.10 定的做法:显示真实值 + 把可信度说清楚,而不是藏起来。 -->
-    <div th:if="${attrFilingInProgress}" class="border-l-2 border-brass bg-brass/[0.05] px-3 py-2 mb-2">
-      <p class="font-mono text-[10px] text-ink-soft tracking-wider leading-relaxed">
-        <b th:text="${#temporals.format(attrAnchorMonth, 'yyyy-MM')}">2026-08</b> 还在填报中 ——
-        这里是<b>实时</b>口径:上月关账时点 → 现在。
-        本月已录 收入 <span data-priv th:text="${'¥' + #numbers.formatInteger(attrLiveIncome == null ? 0 : attrLiveIncome, 1, 'COMMA')}">¥0</span>
-        · 支出 <span data-priv th:text="${'¥' + #numbers.formatInteger(attrLiveExpense == null ? 0 : attrLiveExpense, 1, 'COMMA')}">¥0</span>。
-        <b>收支录得越少,「钱赚」越偏高</b>(没录的收入会被算成投资赚的)。已关账的口径见报表页。
-      </p>
-    </div>
 
     <!--/* v1.20 FR-480/481 · 空态要说清三件事:它在回答什么 · 为什么现在是空的 · 下一步做什么。
            线上用户(issue #17)原话:「反正看着显示没有录入,也不知道怎么改」——
@@ -122,6 +109,7 @@
     var ASOF = /*[[${attrAsof}]]*/ '';
     var DIM = /*[[${attrDim}]]*/ 'acct';
     var CCY = /*[[${attrCurrency}]]*/ 'CNY';
+    var SYMBOL = /*[[${attrSymbol}]]*/ '¥';
     var ACCTS = /*[[${attrAccountsCsv}]]*/ '';
     if (typeof GROUPED === 'string') GROUPED = JSON.parse(GROUPED);
     if (typeof TREND === 'string') TREND = JSON.parse(TREND);
@@ -137,7 +125,7 @@
     function privOn(){ return document.documentElement.classList.contains('privacy'); }
     function fmtShort(v){ if(privOn()) return '···';
       var n=Number(v||0),a=Math.abs(n),s=n<0?'−':'+';
-      if(a>=1e8)return s+'¥'+(a/1e8).toFixed(2)+'亿'; if(a>=1e4)return s+'¥'+(a/1e4).toFixed(1)+'万'; return s+'¥'+Math.round(a);}
+      if(a>=1e8)return s+SYMBOL+(a/1e8).toFixed(2)+'亿'; if(a>=1e4)return s+SYMBOL+(a/1e4).toFixed(1)+'万'; return s+SYMBOL+Math.round(a);}
 
     function boot() {
       /* 瀑布(相对基准模式,严格闭合):基准0 → 人赚 → 钱赚TopN+其他 → 开账 → (未归因) → 本期净变化 */

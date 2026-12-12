@@ -27,7 +27,7 @@ rg -qF "tab='records')} + '#reconcile'" src/main/resources/templates/entry/index
 rg -qF 'return type == AccountType.CASH || type.isInvestment();' "$java/service/goal/RetirementDataService.java"
 rg -qF 'cf.expenseIncludesAdjustments()' "$java/service/goal/RetirementRateSources.java"
 rg -qF 'factView.cumulativeFamilyTwr(slice, ids)' "$java/service/goal/GoalMetricEvaluator.java"
-rg -qF 'factView.cashflowBreakdown(slice, slice.lastPeriodId())' "$java/service/goal/GoalMetricEvaluator.java"
+rg -qF 'factView.liveCashflow(slice, slice.lastPeriodId())' "$java/service/goal/GoalMetricEvaluator.java"
 rg -qF 'case PERIOD_PNL -> whole ? nz(kpi.liveMonthlyPnlAmount())' "$java/service/goal/GoalMetricEvaluator.java"
 rg -qF 'cf.affects_balance AS affectsBalance' "$java/repository/CashFlowMapper.java"
 rg -qF 'if (cashFlowMapper.softDelete(familyId, cashFlowId) == 0)' "$java/service/EntryService.java"
@@ -35,5 +35,10 @@ rg -qF 'boolean affectsBalance = cf.isAffectsBalance()' "$java/service/EntryServ
 for template in _goal-bar _progress-strip detail; do
   rg -qF 'returnBasis()' "src/main/resources/templates/goals/$template.html"
 done
+rg -qF 'cfBreak.savingsRate()' "$java/web/dashboard/DashboardController.java"
+rg -qF 'kpis.liquidAssets(), kpis.avgExpense(), emergencyMonths' "$java/web/dashboard/DashboardController.java"
+rg -qF 'cash_adjust_expense' src/main/resources/mapper/FactMapper.xml
+rg -qF 'goal-strip-values' src/main/resources/templates/goals/_progress-strip.html
+node --check scripts/e2e/flows/61-goal-indicators.cjs
 python3 scripts/family-isolation-audit.py
 echo 'PASS v1.45: ledger valuation, rollback, family scope, export and cleanup'

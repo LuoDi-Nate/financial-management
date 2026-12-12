@@ -29,6 +29,20 @@ public interface FactViewService {
      */
     CashflowBreakdown cashflowBreakdown(FactSlice slice, Long periodId);
 
+    /** Live household income and spending exclude principal movements, including broker cash adjustments. */
+    default CashflowBreakdown liveCashflow(FactSlice slice, Long periodId) {
+        var flow = cashflowBreakdown(slice, periodId);
+        if (periodId == null || (!flow.incomeIncludesAdjustments() && !flow.expenseIncludesAdjustments())) return flow;
+        BigDecimal income = flow.income();
+        BigDecimal expense = flow.expense();
+        for (var row : slice.rows()) {
+            if (!periodId.equals(row.periodId())) continue;
+            if (flow.incomeIncludesAdjustments()) income = income.subtract(row.cashAdjustIncomeBase());
+            if (flow.expenseIncludesAdjustments()) expense = expense.subtract(row.cashAdjustExpenseBase());
+        }
+        return new CashflowBreakdown(income, expense, income.subtract(expense));
+    }
+
     /**
      * v0.10 · 近 n 期收支序列(view 币种 · 含进行中 OPEN 期)· 给仪表盘实时收支趋势用。
      * livePeriodId 命中的点标 live=true(进行中);传 null 则无 live 标记。

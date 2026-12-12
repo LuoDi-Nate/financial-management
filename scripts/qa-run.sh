@@ -2173,7 +2173,7 @@ fi
 
 # v04-RET-1 · dashboard 第 5 KPI 改为"本月资产收益"
 $CURL -b $COOKIE "$BASE/dashboard" -o "$TMP" -w ""
-{ grep -q '本月资产收益' "$TMP" && grep -q '剔除收入' "$TMP"; } \
+{ grep -q '本月资产收益' "$TMP" && grep -q '净流入 − 开账基线' "$TMP"; } \
   && log_ok "v04-RET-1 dashboard 第 5 KPI · 本月资产收益(剔除收入)" \
   || log_bad "v04-RET-1 月度资产收益 KPI 缺" "missing"
 
@@ -5860,7 +5860,7 @@ QA123_PM_1630="$RD/src/main/java/com/family/finance/repository/PeriodMapper.java
   && code_only "$FVI" | grep -qF 'ytdSlice.returnPeriodIds()' \
   && code_only "$FVI" | grep -qF 'netInflowIncome(slice, anchor)' \
   && ! code_only "$FVI" | grep -qE 'periodIncome\(slice, slice\.lastPeriodId\(\)\)' \
-  && code_only "$FVI" | grep -qF 'BigDecimal openingBaselineLast = openingBaseline(slice, last);' \
+  && code_only "$FVI" | grep -qF 'BigDecimal openingBaselineLast = openingBaseline(slice, last, true);' \
   && code_only "$KPS" | grep -qF 'returnAnchorNetWorth' \
   && code_only "$KPS" | grep -qF 'returnPeriodCount' \
   && code_only "$RPC" | grep -qF 'slice.returnPeriodIds().size()' \
@@ -7346,22 +7346,17 @@ RIX="$RD/src/main/resources/templates/reports/index.html"
   && log_ok "v110-HHI-ABS-DENOM(集中度分母取绝对值 · 大额负债不会顶爆 HHI · 单测守着)" \
   || log_bad "v110-HHI-ABS-DENOM 集中度会被负债顶爆" "share/HHI 的分母必须用 |余额| 求和"
 
-# v110-DASH-LIVE-RETURN · 仪表盘「本月资产收益」= 实时本月,且必须讲清偏差方向
-#   两页分工:仪表盘=当月实时(会变)· 报表页=封板(不再变)。
-#   v1.6.30 起这一格锚「最新已关账期」是为了躲一个 P0(进行中期收支未录齐 → 未录工资被算成投资收益)。
-#   维护者拍板(tech-design §6.2):显示实时真实值 + 把口径与偏差方向说清,而不是藏起来。
-#   实现刻意用**加字段**(live*)而不是改现有口径 —— 报表页封板仍走 monthlyPnl*,
-#   ClosedPeriodAnchorTest 一字不动仍然有效。
+# Dashboard displays only the live return. The explanation uses the same opening balance.
 DSH="$RD/src/main/resources/templates/dashboard/_region.html"
 { grep -q 'liveMonthlyInvestReturnPct' "$RD/src/main/java/com/family/finance/factview/KpiSnapshot.java" \
   && grep -q 'liveMonthlyPnlAmount' "$RD/src/main/java/com/family/finance/web/dashboard/DashboardController.java" \
-  && grep -q '本月未封板' "$DSH" \
-  && grep -q 'liveReturnNoFlow' "$DSH" \
+  && ! grep -q '本月未封板' "$DSH" \
+  && grep -qF 'kpis.liveMonthlyInvestReturnPct();' "$RD/src/main/java/com/family/finance/web/dashboard/DashboardController.java" \
   && ! grep -q "'资产收益 ' + #strings.substring" "$DSH" \
   && grep -q 'liveMonthlyPnlCalc' "$RD/src/main/java/com/family/finance/service/explain/MetricExplainService.java" \
   && [ -f "$RD/src/test/java/com/family/finance/factview/ClosedPeriodAnchorTest.java" ]; } \
-  && log_ok "v110-DASH-LIVE-RETURN(仪表盘实时本月 + 口径交代 + 偏差方向 · 封板口径与 ClosedPeriodAnchorTest 未动)" \
-  || log_bad "v110-DASH-LIVE-RETURN 仪表盘收益格口径不对" "必须用 live* 字段 + 显示「本月未封板」完整度;标题不许换成别的月份"
+  && log_ok "v110-DASH-LIVE-RETURN 仪表盘实时本月收益，封板指标独立" \
+  || log_bad "v110-DASH-LIVE-RETURN 仪表盘收益格口径不对" "核对实时金额、比例和解释"
 
 # v110-FORMULA-VERSION · 口径版本号必须存在并显示在封板抬头
 { grep -q 'public static final int CURRENT' "$RD/src/main/java/com/family/finance/service/report/MetricFormulaVersion.java" \
@@ -7892,18 +7887,14 @@ QA1183_REV="$RD/src/main/java/com/family/finance/web/review/ReviewController.jav
   && log_ok "v1183-ATTR-SAME-PERIOD(仪表盘归因锚当月实时 · 四项同期 · 趋势同锚 · 单测钉住前提)" \
   || log_bad "v1183-ATTR-SAME-PERIOD 归因锚点/同期性走样" "dashboard 与 review 都要锚 slice.lastPeriodId() 并用 netWorthDelta + openingBaselineLast;趋势用 slice.periodIds()"
 
-# v1183-ATTR-LIVE-CAVEAT · 当月实时的代价必须写在页面上(v1.18.3)
-# 锚回当月之后风险换了一种:收支还没录齐时,未录的收入会被算进「钱赚」→ 偏高。
-# 照 v1.10 FR-327 定的做法:显示真实值 + 把可信度说清楚,而不是藏起来。
-# 所以页面要同时给出「还在填报中 / 实时口径 / 本月已录收入·支出」。
+# Attribution follows the active period and currency.
 { grep -q 'attrFilingInProgress' "$QA1183_DASH" \
-  && grep -q 'attrLiveIncome' "$QA1183_DASH" \
-  && grep -q 'attrLiveExpense' "$QA1183_DASH" \
-  && grep -q '还在填报中' "$RD/src/main/resources/templates/dashboard/_attribution.html" \
-  && grep -q '本月已录' "$RD/src/main/resources/templates/dashboard/_attribution.html" \
-  && ! grep -q '归因锚定' "$RD/src/main/resources/templates/dashboard/_attribution.html"; } \
-  && log_ok "v1183-ATTR-LIVE-CAVEAT(填报中时写明实时口径 + 已录收支 · 旧的「锚定上月」文案已清)" \
-  || log_bad "v1183-ATTR-LIVE-CAVEAT 实时口径说明缺失" "模板要有「还在填报中 / 实时口径 / 本月已录」;controller 要传 attrLiveIncome/attrLiveExpense"
+  && grep -qF 'factViewService.liveCashflow(slice, attrPeriodId)' "$QA1183_DASH" \
+  && grep -qF 'data-period=${attrAsof},data-currency=${attrCurrency}' "$RD/src/main/resources/templates/dashboard/_attribution.html" \
+  && grep -qF 's+SYMBOL+' "$RD/src/main/resources/templates/dashboard/_attribution.html" \
+  && ! grep -q '还在填报中' "$RD/src/main/resources/templates/dashboard/_attribution.html"; } \
+  && log_ok "v1183-ATTR-LIVE-CAVEAT 归因使用当前观察期和所选币种" \
+  || log_bad "v1183-ATTR-LIVE-CAVEAT 归因口径缺失" "检查观察账期和金额单位"
 
 # v1183-WRITEBACK-FAIL-CLOSED · 估值写回不许把刚进账户的钱盖掉(v1.18.3 · 复盘方案 B)
 # period_snapshot 是【覆盖写】,被盖掉的旧值没有任何地方留底 —— 全系统唯一一条不可恢复的自动写。
@@ -7938,10 +7929,7 @@ QA1183_AVS="$RD/src/main/java/com/family/finance/service/stock/AccountValuationS
 # v1187-DASH-PERIOD-HONEST · 仪表盘上的数不许含糊自己是哪一期(2026-08-25 · 逐项 review)
 #
 # 页面自称「实时汇总」,而 review 逐项查下来有三类数其实不是本期、页面上却看不出来:
-#   ① 储蓄率写着「本期储蓄率」,实际取「最近一个有 PMC 记录的期」或(兜底)「最新已关账期」。
-#      beta 实测:本期有 51 笔收入、0 笔支出 → 本期储蓄率必然 100%,页面显示 98.4%。
-#      而它和【实时】的净资产/环比挤在同一句话里 —— 与 v1.18.3 那次「上面本月、下面上月」同形状。
-#      维护者定:不改口径(强行锚本期会让月初剧烈跳动),把账期标出来。
+#   ① 储蓄率取观察期同一份收支，缺收入时不回退。
 #   ② 紧急储备 = 流动资产(实时) ÷ 月均支出(近 12 期均值),而均值把【进行中的半个月】
 #      当整月算 → 分母偏低 → 紧急储备虚高;同一个 avgExpense 还是「应急金超额闲置」banner
 #      里「实际需求」的因子,偏低 → 超额算大 → 更容易弹出并建议你把钱挪走。
@@ -7961,7 +7949,7 @@ QA1187_RG="$RD/src/main/resources/templates/dashboard/_region.html"
   && grep -q 'expenseLedger.recent(familyId, LOOKBACK_PERIODS).size()' "$QA1187_HCS" \
   `# 储蓄率带出账期` \
   && grep -q 'record SavingsRateView' "$QA1187_HCS" \
-  && grep -q 'savingsRateView' "$QA1187_DC" \
+  && grep -q 'cfBreak.savingsRate()' "$QA1187_DC" \
   && grep -q 'savingsRatePeriod' "$QA1187_DC" \
   && grep -q 'savingsRatePeriod' "$QA1187_RG" \
   && ! grep -q '>本期储蓄率$' "$QA1187_RG" \
@@ -11069,11 +11057,11 @@ QA1281_FV="$RD/src/main/java/com/family/finance/factview/FactViewServiceImpl.jav
 # v1281-OPENING-NO-TRANSFER · 开账基线 / 账户累计净投入都经 openingOf(首期期末 − 转入 + 转出)
 #   维护者 2026-09-30:新开空账户从老账户转入,整笔被当成开账基线 → 本月资产收益凭空少这一笔。
 #   两处都不许再直接拿首期 endBalanceBase(那就是 bug 本身)。
-QA1281_OB="$(awk '/private BigDecimal openingBaseline\(FactSlice/{f=1} f{print} f&&/^    }$/{exit}' "$QA1281_FV")"
+QA1281_OB="$(awk '/private BigDecimal openingBaseline\(.*boolean live/{f=1} f{print} f&&/^    }$/{exit}' "$QA1281_FV")"
 { grep -q 'static BigDecimal openingOf(AccountPeriodFact row)' "$QA1281_FV" \
-  && printf '%s' "$QA1281_OB" | grep -q 'FactViewServiceImpl::openingOf' \
+  && printf '%s' "$QA1281_OB" | grep -qF 'openingOf(row,' \
   && ! printf '%s' "$QA1281_OB" | grep -q 'AccountPeriodFact::endBalanceBase' \
-  && grep -q 'netPrincipal.add(openingOf(filled.get(0)))' "$QA1281_FV" \
+  && grep -qF 'netPrincipal.add(openingOf(opening, BigDecimal.ZERO, true))' "$QA1281_FV" \
   && ! grep -q 'netPrincipal.add(filled.get(0).endBalanceBase())' "$QA1281_FV" \
   && [ -f "$RD/src/test/java/com/family/finance/factview/OpeningBaselineTransferTest.java" ]; } \
   && log_ok "v1281-OPENING-NO-TRANSFER(开账基线 + 账户累计净投入都经 openingOf · 首期转入不算新纳入的存量 · 单测七种情形)" \
@@ -11463,7 +11451,7 @@ grep -hw 'principal_adjustment' "$QA130_J/service/trash/AccountTrashSpec.java" "
 { [ "$QA130_PA_FILES" = "src/main/java/com/family/finance/repository/PrincipalAdjustmentMapper.java src/main/resources/mapper/FactMapper.xml " ] \
   && grep -q 'principal_adj_orig' "$RD/src/main/resources/mapper/FactMapper.xml" \
   && grep -q 'WHERE family_id = #{f.familyId}' <(grep -A6 'FROM principal_adjustment' "$RD/src/main/resources/mapper/FactMapper.xml") \
-  && body_of "$QA130_FVS" "private BigDecimal openingBaseline(" | grep -q 'principalAdjBase' \
+  && body_of "$QA130_FVS" "private BigDecimal openingBaseline(FactSlice slice, Long periodId, boolean live)" | grep -q 'principalAdjBase' \
   && [ "$(grep -c 'principalAdj' "$QA130_FVS")" -ge 4 ] \
   && grep -q 'PrincipalAdjustmentMetricsTest' <(ls "$QA130_T/factview/"); } \
   && log_ok "v130-PRINCIPAL-ONE-PATH(补录本金只经事实层进指标:本期收益扣掉 · 累计净投入 / XIRR 算外部投入 · 家庭开账基线并入)" \
@@ -11821,7 +11809,7 @@ section "v1.34.2 · 五个老问题"
 QA1342_FV="$RD/src/main/java/com/family/finance/factview/FactViewServiceImpl.java"
 QA1342_ES="$RD/src/main/java/com/family/finance/service/EntryService.java"
 QA1342_SM="$RD/src/main/java/com/family/finance/repository/SnapshotMapper.java"
-QA1342_OP="$(awk '/public static BigDecimal openingOf\(/{f=1} f{print} f&&/^    }$/{exit}' "$QA1342_FV")"
+QA1342_OP="$(awk '/private static BigDecimal openingOf\(.*boolean accountPrincipal/{f=1} f{print} f&&/^    }$/{exit}' "$QA1342_FV")"
 # ① 新账户首期开账基线扣「挂在这个账户上的收支」
 { grep -qF 'row.incomeBase()' <<<"$QA1342_OP" && grep -qF 'row.expenseBase()' <<<"$QA1342_OP" \
   && grep -qF '.subtract(in).subtract(netFlow)' <<<"$QA1342_OP" \

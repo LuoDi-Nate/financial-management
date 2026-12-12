@@ -29,7 +29,10 @@ class PrincipalAdjustmentMetricsTest {
     private static final BigDecimal Z = BigDecimal.ZERO;
 
     private static FactViewServiceImpl svc() {
-        PeriodMemberCashflowMapper pmc = mock(PeriodMemberCashflowMapper.class);
+        return svc(mock(PeriodMemberCashflowMapper.class));
+    }
+
+    private static FactViewServiceImpl svc(PeriodMemberCashflowMapper pmc) {
         CashflowBreakdownTest.wireBatchFromPointStubs(pmc);
         return new FactViewServiceImpl(mock(FactMapper.class), mock(com.family.finance.repository.PeriodMapper.class),
                 mock(FamilyMapper.class), pmc, mock(com.family.finance.repository.AccountMapper.class),
@@ -52,13 +55,43 @@ class PrincipalAdjustmentMetricsTest {
     private static FactSlice slice(List<AccountPeriodFact> rows) {
         FactFilter filter = new FactFilter(1L, PeriodType.MONTHLY,
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 9, 1), false, null, "CNY");
-        return new FactSlice(filter, rows, List.of(10L, 11L), null);
+        return new FactSlice(filter, rows, List.of(10L, 11L), 11L);
     }
 
     private static List<AccountPeriodFact> rows(String adj) {
         return List.of(
                 row(10L, LocalDate.of(2026, 8, 1), "100000", "100000", "0"),
                 row(11L, LocalDate.of(2026, 9, 1), "100000", "140000", adj));
+    }
+
+    @Test
+    void liveReturnExcludesCashWithdrawalsAlongsideReportedSpending() {
+        var pmc = mock(PeriodMemberCashflowMapper.class);
+        org.mockito.Mockito.when(pmc.findFamilyAggregateForPeriod(1L, 11L)).thenReturn(java.util.Optional.of(
+                new PeriodMemberCashflowMapper.SinglePeriodAggregate(11L, 11L, Z, new BigDecimal("20"), 1)));
+        var service = svc(pmc);
+        var dt = LocalDate.of(2026, 9, 1);
+        var current = FactProjector.project(new FactBaseRow(1L, "Cash", "STOCK", "CNY", null, 0,
+                11L, dt, dt.plusMonths(1).minusDays(1), new BigDecimal("1000"), new BigDecimal("890"),
+                Z, new BigDecimal("120"), Z, Z, BigDecimal.ONE, null, Z, Z, new BigDecimal("100")));
+        var s = slice(List.of(row(10L,dt.minusMonths(1),null,"1000","0"),current));
+        assertThat(service.liveCashflow(s, 11L).expense()).isEqualByComparingTo("20");
+        assertThat(service.kpis(s).openingBaselineLast()).isEqualByComparingTo("-100");
+        assertThat(service.kpis(s).liveMonthlyPnlAmount()).isEqualByComparingTo("10");
+        assertThat(service.cumulativeFamilyTwr(s, s.periodIds())).isEqualByComparingTo("0.01");
+        assertThat(current.periodPnlBase()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void brokerDepositDoesNotCreateSavingsOrInvestmentReturn() {
+        var dt = LocalDate.of(2026, 9, 1);
+        var current = FactProjector.project(new FactBaseRow(1L, "Cash", "STOCK", "CNY", null, 0,
+                11L, dt, dt.plusMonths(1).minusDays(1), new BigDecimal("1000"), new BigDecimal("1300"),
+                new BigDecimal("300"), Z, Z, Z, BigDecimal.ONE, null, Z, new BigDecimal("300"), Z));
+        var s = slice(List.of(row(10L,dt.minusMonths(1),null,"1000","0"),current));
+        assertThat(svc().liveCashflow(s, 11L).savingsRate()).isNull();
+        assertThat(svc().kpis(s).liveMonthlyPnlAmount()).isZero();
+        assertThat(svc().cumulativeFamilyTwr(s, s.periodIds())).isZero();
     }
 
     @Test

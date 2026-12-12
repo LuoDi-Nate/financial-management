@@ -48,10 +48,9 @@ public class GoalMetricEvaluator {
             return whole ? familyReturn(slice, today) : selectedReturn(slice, metric, accountIds, today);
         }
         if (metric == GoalMetric.SAVINGS_RATE) {
-            var flow = factView.cashflowBreakdown(slice, slice.lastPeriodId());
-            BigDecimal rate = flow.income().signum() <= 0 ? null
-                    : pct(flow.netInflow().divide(flow.income(), 6, RoundingMode.HALF_EVEN));
-            return new Reading(rate, null);
+            var flow = factView.liveCashflow(slice, slice.lastPeriodId());
+            BigDecimal rate = flow.savingsRate();
+            return new Reading(rate == null ? null : pct(rate), null);
         }
         List<AccountPerformance> perf = factView.accountPerformance(slice);
         return new Reading(aggregate(metric, accountIds, perf, factView.kpis(slice), null, null), null);

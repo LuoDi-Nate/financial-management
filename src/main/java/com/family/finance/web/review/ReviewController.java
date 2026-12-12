@@ -69,7 +69,7 @@ public class ReviewController {
         //   AI 复盘吃的就是页面上那份归因结果,两者锚不同期的话,AI 会照着另一个月的数写解读 ——
         //   那种错比数字本身错更难发现(读起来完全通顺)。
         Long attrPeriodId = slice.lastPeriodId();
-        var cf = factViewService.cashflowBreakdown(slice, attrPeriodId);
+        var cf = factViewService.liveCashflow(slice, attrPeriodId);
         BigDecimal human = cf == null ? BigDecimal.ZERO
                 : nz(cf.income()).subtract(nz(cf.expense()));
         AttributionEngine.Result attr = attributionService.attribute(me.getFamilyId(),

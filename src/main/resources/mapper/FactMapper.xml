@@ -23,6 +23,8 @@
       <arg column="fx_to_base" javaType="java.math.BigDecimal"/>
       <arg column="product_liquidity_class" javaType="java.lang.String"/>
       <arg column="principal_adj_orig" javaType="java.math.BigDecimal"/>
+      <arg column="cash_adjust_income" javaType="java.math.BigDecimal"/>
+      <arg column="cash_adjust_expense" javaType="java.math.BigDecimal"/>
     </constructor>
   </resultMap>
 
@@ -94,7 +96,9 @@
         <!-- v1.12 FR-350 · 同上,定格优先 · 回落当前 -->
         COALESCE(paa.liquidity_class, pc.liquidity_class) AS product_liquidity_class,
         <!-- v1.30 · 补录本金(以前就有、这期才补录的钱)· 账户第一期由 FactProjector 归零(第一期整笔算开账基线) -->
-        COALESCE(padj.principal_adj_orig, 0) AS principal_adj_orig
+        COALESCE(padj.principal_adj_orig, 0) AS principal_adj_orig,
+        COALESCE(cf.cash_adjust_income, 0) AS cash_adjust_income,
+        COALESCE(cf.cash_adjust_expense, 0) AS cash_adjust_expense
     FROM account a
     LEFT JOIN product_category pc
       ON pc.code = a.product_category_code
@@ -118,7 +122,9 @@
         SELECT period_id,
                account_id,
                SUM(CASE WHEN kind = 'INCOME' THEN amount ELSE 0 END) AS income_orig,
-               SUM(CASE WHEN kind = 'EXPENSE' THEN amount ELSE 0 END) AS expense_orig
+               SUM(CASE WHEN kind = 'EXPENSE' THEN amount ELSE 0 END) AS expense_orig,
+               SUM(CASE WHEN is_adjustment = 1 AND kind = 'INCOME' THEN amount ELSE 0 END) AS cash_adjust_income,
+               SUM(CASE WHEN is_adjustment = 1 AND kind = 'EXPENSE' THEN amount ELSE 0 END) AS cash_adjust_expense
           FROM cash_flow
          WHERE deleted_at IS NULL
            <!-- v1.21 · 口径 B 是【该账户的资金进出】,affects_balance=0 的笔【余额根本没动】。

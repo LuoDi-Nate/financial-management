@@ -11,6 +11,11 @@ import java.math.BigDecimal;
  */
 public record CashflowBreakdown(BigDecimal income, BigDecimal expense, BigDecimal netInflow,
                                 boolean incomeIncludesAdjustments, boolean expenseIncludesAdjustments) {
+    public BigDecimal savingsRate() {
+        return income == null || income.signum() <= 0 || netInflow == null ? null
+                : netInflow.divide(income, 6, java.math.RoundingMode.HALF_EVEN);
+    }
+
     public CashflowBreakdown(BigDecimal income, BigDecimal expense, BigDecimal netInflow) {
         this(income, expense, netInflow, false, false);
     }
