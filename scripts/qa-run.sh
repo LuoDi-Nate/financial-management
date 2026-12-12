@@ -4163,6 +4163,11 @@ TENC="$RD/src/main/java/com/family/finance/service/stock/TencentStockClient.java
   && log_ok "v13.1-ISSUE3-CN A 股前缀集中 AShareTicker(5/6/9→sh)· Sina/Tencent 复用 · 无 startsWith(\"6\") 残留(513180 不再误判 sz)" \
   || log_bad "v13.1-ISSUE3-CN A 股前缀仍分散/仍用 startsWith(\"6\")" "see AShareTicker/SinaStockClient/TencentStockClient"
 
+# ISSUE49-TENCENT-TICKER · 腾讯响应保留美股类别后缀
+grep -qF 'v_([a-zA-Z0-9_.]+)' "$TENC" \
+  && log_ok "ISSUE49-TENCENT-TICKER 腾讯报价接受 BRK.B 等带点代码" \
+  || log_bad "ISSUE49-TENCENT-TICKER 腾讯报价会漏掉带点代码" "see TencentStockClient.LINE_RE"
+
 # v14-METAL · 贵金属账户 + 自动金价(issue #4)
 V38="$RD/db/migration/V38__precious_metal_account.sql"
 MU="$RD/src/main/java/com/family/finance/service/stock/MetalUnit.java"

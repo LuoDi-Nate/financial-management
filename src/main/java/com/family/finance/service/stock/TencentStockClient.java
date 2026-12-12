@@ -45,7 +45,7 @@ public class TencentStockClient implements StockClient {
 
     private static final String BASE = "https://qt.gtimg.cn/q=";
     private static final Charset GB18030 = Charset.forName("GB18030");
-    private static final Pattern LINE_RE = Pattern.compile("v_([a-zA-Z0-9_]+)=\"([^\"]*)\";");
+    private static final Pattern LINE_RE = Pattern.compile("v_([a-zA-Z0-9_.]+)=\"([^\"]*)\";");
 
     private final RestTemplate restTemplate;
 

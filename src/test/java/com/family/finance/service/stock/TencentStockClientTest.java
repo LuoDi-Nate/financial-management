@@ -1,13 +1,26 @@
 package com.family.finance.service.stock;
 
 import com.family.finance.domain.stock.Market;
+import com.family.finance.domain.stock.StockPriceSnapshot;
+import com.family.finance.repository.StockPriceSnapshotMapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.web.client.MockServerRestTemplateCustomizer;
 import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.http.MediaType;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
  * TencentStockClient 解析单测 · v0.3 FR-52a 备源。
@@ -33,6 +46,44 @@ class TencentStockClientTest {
         Map<String, StockQuote> r = client.parseResponse(Market.US, body);
         assertThat(r).hasSize(1);
         assertThat(r.get("BABA").closePrice()).isEqualByComparingTo(new BigDecimal("89.20"));
+    }
+
+    @Test
+    void persistsDottedUsTickerFromTencentWhenSinaMissesIt() {
+        var http = new MockServerRestTemplateCustomizer();
+        var tencent = new TencentStockClient(new RestTemplateBuilder(http));
+        http.getServer().expect(requestTo("https://qt.gtimg.cn/q=usBRK.B,usBABA"))
+            .andRespond(withSuccess("""
+                v_usBRK.B="1~Berkshire Hathaway B~BRK.B~500.25~499.50";
+                v_usBABA="1~Alibaba~BABA~89.20~88.70";
+                """, MediaType.TEXT_PLAIN));
+        var tickers = List.of("BRK.B", "BABA");
+        var sina = mock(SinaStockClient.class);
+        when(sina.fetchBatch(Market.US, tickers)).thenReturn(Map.of(
+            "BABA", new StockQuote("BABA", Market.US, new BigDecimal("89.15"), "USD", "sina")));
+        var snapshots = mock(StockPriceSnapshotMapper.class);
+        var fetcher = new StockPriceFetcher(sina, tencent, null, null, null, null, snapshots);
+        var date = LocalDate.of(2026, 1, 2);
+
+        assertThat(fetcher.fetchAndPersist(Market.US, tickers, date)).isEqualTo(2);
+
+        http.getServer().verify();
+        var captured = ArgumentCaptor.forClass(StockPriceSnapshot.class);
+        verify(snapshots, times(2)).upsert(captured.capture());
+        assertThat(captured.getAllValues()).satisfiesExactly(
+            berkshire -> {
+                assertThat(berkshire.getTicker()).isEqualTo("BRK.B");
+                assertThat(berkshire.getMarket()).isEqualTo(Market.US);
+                assertThat(berkshire.getCurrency()).isEqualTo("USD");
+                assertThat(berkshire.getTradeDate()).isEqualTo(date);
+                assertThat(berkshire.getClosePrice()).isEqualByComparingTo("500.25");
+                assertThat(berkshire.getSource()).isEqualTo("tencent");
+            },
+            alibaba -> {
+                assertThat(alibaba.getTicker()).isEqualTo("BABA");
+                assertThat(alibaba.getClosePrice()).isEqualByComparingTo("89.15");
+                assertThat(alibaba.getSource()).isEqualTo("sina");
+            });
     }
 
     @Test

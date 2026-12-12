@@ -2,6 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## [Unreleased]
+
+- 修复腾讯备用行情漏读带点的美股代码，盈透持仓中的 BRK.B 可使用腾讯报价（#49）。
+
 ## [v1.45.6] · 2026-12-11 · 基金份额币种和流水删除
 
 - 修复删除仅补记的流水时被误冲销账户余额的问题。已联动余额的流水可冲销一次（#48）。
