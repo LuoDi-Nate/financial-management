@@ -36,7 +36,7 @@
                                                                   : (gp.goal.goalType.name() == 'EDUCATION' ? 'background:var(--rust)'
                                                                   : (gp.goal.goalType.name() == 'CUSTOM' ? 'background:var(--brass)' : 'background:var(--brass-deep)'))}"></span>
           <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-1">
+            <div class="goal-strip-heading flex items-center gap-1">
               <span class="text-sm text-ink truncate group-hover:text-brass-deep transition" th:text="${gp.goal.name}">退休</span>
               <th:block th:insert="~{goals/_progress-strip :: summary(${gp.summary(goalsHistoricalReport != true)})}"/>
               <span class="goal-strip-progress font-mono text-xs text-ink-subtle ml-auto break-words"

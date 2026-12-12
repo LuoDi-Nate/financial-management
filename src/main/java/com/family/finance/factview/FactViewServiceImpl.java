@@ -818,16 +818,15 @@ public class FactViewServiceImpl implements FactViewService {
         }
         BigDecimal latestPnl = latest.periodPnlBase();
 
-        // 较上一账期(最后两个有余额的期)
+        // 单月窗口不扩展曲线，环比仍可使用事实行上的上期余额。
         BigDecimal momAmount = null, momPct = null;
-        if (filled.size() >= 2) {
-            BigDecimal prev = filled.get(filled.size() - 2).endBalanceBase();
-            if (currentValue != null && prev != null) {
-                momAmount = currentValue.subtract(prev).setScale(2, RoundingMode.HALF_EVEN);
-                if (prev.signum() != 0) {
-                    momPct = momAmount.divide(prev.abs(), 4, RoundingMode.HALF_EVEN)
-                            .multiply(HUNDRED).setScale(2, RoundingMode.HALF_EVEN);
-                }
+        BigDecimal prev = filled.size() >= 2 ? filled.get(filled.size() - 2).endBalanceBase()
+                : latest.previousEndBalanceBase();
+        if (currentValue != null && prev != null) {
+            momAmount = currentValue.subtract(prev).setScale(2, RoundingMode.HALF_EVEN);
+            if (prev.signum() != 0) {
+                momPct = momAmount.divide(prev.abs(), 4, RoundingMode.HALF_EVEN)
+                        .multiply(HUNDRED).setScale(2, RoundingMode.HALF_EVEN);
             }
         }
 

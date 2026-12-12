@@ -209,6 +209,7 @@ async function dashboardStrip(ui,goal,date,label){
   const values=await card.locator('.goal-strip-values').boundingBox();
   await ui.assert(axis&&values&&Math.abs(axis.x-values.x)<=1&&values.y>=axis.y+axis.height-1,label+'分子分母显示在进度条下方');
   await ui.assert(await ui.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+'目标条无横向溢出');
+  await ui.assert(await card.locator('.goal-strip-heading .truncate').evaluate(el=>el.scrollWidth<=el.clientWidth+1),label+'目标标题完整可读');
   await card.screenshot({path:'/tmp/finance-v140-review/dashboard-strip-'+label+'.png'});
   const pageUrl=ui.page.url();
   await card.locator('[data-kpi-info]').click();

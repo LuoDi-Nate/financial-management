@@ -100,6 +100,15 @@ class FactViewMetricsCalcTest {
     }
 
     @Test
+    void singleMonthKeepsPriorBalanceForComparisonOnly() {
+        var p = only(slice(List.of(fact(1, 102, 2, "500", "480", "0", "0", "0", "0")), List.of(102L)));
+        assertThat(p.momAmount()).isEqualByComparingTo("-20");
+        assertThat(p.momPct()).isEqualByComparingTo("-4");
+        assertThat(p.monthsHeld()).isEqualTo(1);
+        assertThat(p.sparklinePoints()).isNull();
+    }
+
+    @Test
     void singleMonth_noFlows_noCumPnl() {
         AccountPerformance p = only(slice(
                 List.of(fact(1, 101, 1, null, "10000", "0", "0", "0", "0")), List.of(101L)));

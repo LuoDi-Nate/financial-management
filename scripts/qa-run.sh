@@ -587,12 +587,12 @@ ON DUPLICATE KEY UPDATE rate=VALUES(rate), source=VALUES(source);" 2>/dev/null
 extract_nw() {
   local cur="$1"
   $CURL -b $COOKIE "$BASE/dashboard?currency=${cur}" -o "$TMP" -w ""
-  grep -A1 'kpi-eyebrow">净资产' "$TMP" | grep "kpi-value" | head -1 | sed -E 's/.*>([^<]+)<.*/\1/' | tr -d ',$¥' | sed 's/HK//'
+  grep -m1 'data-net-worth[ =>]' "$TMP" | sed -E 's/.*>([^<]+)<.*/\1/' | tr -d ',$¥' | sed 's/HK//'
 }
 nw_cny=$(extract_nw CNY)
 nw_usd=$(extract_nw USD)
 nw_hkd=$(extract_nw HKD)
-[[ "$nw_cny" != "$nw_usd" && "$nw_cny" != "$nw_hkd" && "$nw_usd" != "$nw_hkd" ]] \
+[[ -n "$nw_cny" && -n "$nw_usd" && -n "$nw_hkd" && "$nw_cny" != "$nw_usd" && "$nw_cny" != "$nw_hkd" && "$nw_usd" != "$nw_hkd" ]] \
   && log_ok "v02-CCY-1 三套币种净资产数字真的不同 (CNY=${nw_cny} USD=${nw_usd} HKD=${nw_hkd})" \
   || log_bad "v02-CCY-1 币种切换数字未联动" "CNY=${nw_cny} USD=${nw_usd} HKD=${nw_hkd}"
 
@@ -749,7 +749,7 @@ fx_after=$(mysql -ufinance -pfinance finance -sN -e "SELECT COUNT(*) FROM fx_rat
 if [[ "${fx_after:-0}" -ge 1 ]]; then
   log_ok "v02-CCY-3 fx_rate 缺 → 即时调 frankfurter 拉取并入库(source=frankfurter.dev count=$fx_after)"
   # 拉成功后 USD KPI 应该是 $ 而不是 ¥
-  grep -A1 'kpi-eyebrow">净资产' "$TMP" | grep "kpi-value" | head -1 | grep -qF '$' \
+  grep -m1 'data-net-worth[ =>]' "$TMP" | grep -qF '$' \
     && log_ok "v02-CCY-4 即时拉成功后正常显示 \$ 数字(无 toast 兜底)" \
     || log_bad "v02-CCY-4 即时拉成功但仍未显示 \$" "wrong symbol"
 else
@@ -919,8 +919,9 @@ LIQ_ORIG_PC=$(mysql -ufinance -pfinance finance -sN -e "SELECT IFNULL(product_ca
 LIQ_BAL=$(mysql -ufinance -pfinance finance -sN -e "
   SELECT ps.end_balance FROM period_snapshot ps
   JOIN period p ON p.id=ps.period_id
-  WHERE ps.account_id=$LIQ_ACC AND p.family_id=1 AND p.status='OPEN'
-  ORDER BY p.id DESC LIMIT 1" 2>/dev/null)
+  WHERE ps.account_id=$LIQ_ACC AND p.family_id=1 AND ps.end_balance IS NOT NULL
+    AND p.period_start <= (SELECT MAX(period_start) FROM period WHERE family_id=1 AND status='OPEN')
+  ORDER BY p.period_start DESC LIMIT 1" 2>/dev/null)
 LIQ_BAL_INT=$(echo "$LIQ_BAL" | cut -d. -f1)
 # 强制设回 NULL 测 BEFORE
 mysql -ufinance -pfinance finance -e "UPDATE account SET product_category_code=NULL WHERE id=$LIQ_ACC" 2>/dev/null
@@ -934,7 +935,7 @@ LIQ_AFTER=$(grep -A2 '>流动资产<' "$TMP" | grep -oE '¥[0-9,.]+' | head -1 |
 DELTA=$(awk -v a="$LIQ_AFTER" -v b="$LIQ_BEFORE" 'BEGIN{printf "%d", a-b}')
 EXPECT_DELTA=$LIQ_BAL_INT
 DIFF=$(awk -v d="$DELTA" -v e="$EXPECT_DELTA" 'BEGIN{x=d-e; if(x<0)x=-x; printf "%d", x}')
-{ [[ -n "$LIQ_BEFORE" ]] && [[ -n "$LIQ_AFTER" ]] && [[ "$DIFF" -le 2 ]]; } \
+{ [[ -n "$LIQ_BEFORE" ]] && [[ -n "$LIQ_AFTER" ]] && [[ -n "$EXPECT_DELTA" ]] && [[ "$DIFF" -le 2 ]]; } \
   && log_ok "v02-LIQ-1 WEALTH+MONEY_FUND 进入流动资产 · before=$LIQ_BEFORE after=$LIQ_AFTER Δ=$DELTA(期望 $EXPECT_DELTA)" \
   || log_bad "v02-LIQ-1 流动资产未联动" "before=$LIQ_BEFORE after=$LIQ_AFTER Δ=$DELTA expect=$EXPECT_DELTA"
 

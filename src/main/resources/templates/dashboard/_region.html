@@ -191,7 +191,7 @@
     <div th:if="${famMetrics.contains('net_worth')}" class="kpi-card group hover:bg-card-soft transition-colors">
       <a th:href="@{/checkup}" class="block no-underline">
       <span class="kpi-eyebrow pr-8">净资产 <th:block th:insert="~{fragments/_kpi-info :: i('总资产 − 总负债。含全部未归档账户(现金/股票/理财/房产/加密/贵金属/保险/其他 与 贷款),按本位币换算。', ${calc.netWorth})}"/></span>
-      <div class="kpi-value tnum" data-priv th:text="${kpiNetWorth}">¥0</div>
+      <div class="kpi-value tnum" data-priv data-net-worth th:text="${kpiNetWorth}">¥0</div>
       <div class="kpi-delta"
            th:classappend="${kpiDelta != null and kpiDelta.startsWith('+') ? ' num-pos' : (kpiDelta != null and kpiDelta.startsWith('−') ? ' num-neg' : '')}"
            data-priv th:text="${kpiDelta}">—</div>
