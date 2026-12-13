@@ -2,9 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.8] · 盈透持仓最新价
+## [v1.45.8] · 2026-12-13 · 盈透持仓最新价
 
 - 修复腾讯备用行情漏读带点的美股代码，盈透持仓中的 BRK.B 可使用腾讯报价（#49）。
+- 已从 `7e9ed9ef` 发布。生产数据库已备份，健康和登录检查通过。本版无需数据库迁移。Docker 的 `v1.45.8` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/49081088880) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.8)。
 
 ## [v1.45.7] · 2026-12-13 · 仪表盘目标和实时指标
 
