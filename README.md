@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.8](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.8) · 盈透持仓最新价**
+修复 BRK.B 等带点美股代码在新浪缺价时无法读取腾讯报价的问题。升级后可在盈透账户的持仓页点击「手动刷价」。
+
 **[v1.45.7](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.7) · 首页目标卡与仪表盘实时指标**
 首页目标卡突出进度、当前值和目标值。储蓄率按所选账期计算，单月视图也能查看家庭和账户环比。修正证券现金调整对投资收益的影响。
-
-**[v1.45.6](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.6) · 基金份额币种和流水删除**
-修复美元债基金人民币份额被误拦的问题。删除仅记流水的收支时，账户余额保持原值。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
@@ -133,7 +133,7 @@
 | 前端 | Thymeleaf + HTMX 1.9 + Chart.js 4 + ECharts(无 SPA、无构建管线) |
 | 认证 | Spring Security + bcrypt + Session Cookie |
 | 部署 | **Docker compose 一键(v0.7,推荐)** · 或 Linux systemd + nginx 反代 :80 → :20000 · macOS launchd(可选)直连 :20000 |
-| 测试 | JUnit 5 · **1709 单元** / 45 条浏览器主线(真浏览器 + 真 DB,真实模型流程默认跳过)/ **1163 黑盒回归**护栏(含滚贴水专项守护)。见 [QA case 库](docs/qa-cases.md) |
+| 测试 | JUnit 5 · **1710 单元** / 45 条浏览器主线(真浏览器 + 真 DB,真实模型流程默认跳过)/ **1164 黑盒回归**护栏(含滚贴水专项守护)。见 [QA case 库](docs/qa-cases.md) |
 
 ## 快速开始(自托管部署)
 

@@ -2,6 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## [v1.45.8] · 盈透持仓最新价
+
+- 修复腾讯备用行情漏读带点的美股代码，盈透持仓中的 BRK.B 可使用腾讯报价（#49）。
+
 ## [v1.45.7] · 2026-12-13 · 仪表盘目标和实时指标
 
 - 首页目标卡突出进度与当前值、目标值，详细口径与预计时间可点开查看。
