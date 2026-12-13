@@ -210,7 +210,7 @@ async function dashboardStrip(ui,goal,date,label){
   const axis=await card.locator('[data-goal-strip-axis]').boundingBox();
   const values=await card.locator('.goal-strip-values').boundingBox();
   const when=await estimate.boundingBox();
-  await ui.assert(when&&axis&&Math.abs(when.x+when.width-axis.x-axis.width)<=1&&
+  await ui.assert(when&&axis&&values&&Math.abs(when.x+when.width-axis.x-axis.width)<=1&&
     (when.y>=values.y+values.height-1||when.x>=values.x+values.width-1),label+'预计时间靠右且不遮挡金额');
   await ui.assert(axis&&values&&Math.abs(axis.x-values.x)<=1&&values.y>=axis.y+axis.height-1,label+'分子分母显示在进度条下方');
   await ui.assert(await ui.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+'目标条无横向溢出');
@@ -254,6 +254,10 @@ async function dashboardPair(ui,returnGoal,date,label){
     label+'只在退休卡显示按最新资金缺口估算的月份');
   await ui.assert(await pair.evaluate(el=>[...el.querySelectorAll('[data-goal-strip-card]')].every(
     c=>c.scrollWidth<=c.clientWidth+1&&c.getBoundingClientRect().right<=innerWidth+1)),label+'两张目标卡完整可见');
+  await ui.assert(await pair.evaluate(el=>{
+    const bars=[...el.querySelectorAll('[data-goal-strip-axis]')];
+    return bars.length===2&&Math.abs(bars[0].getBoundingClientRect().top-bars[1].getBoundingClientRect().top)<=1;
+  }),label+'两卡进度条对齐');
   await pair.screenshot({path:'/tmp/finance-v140-review/dashboard-pair-'+label+'.png'});
 }
 module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余与独立保存',async run(ui){

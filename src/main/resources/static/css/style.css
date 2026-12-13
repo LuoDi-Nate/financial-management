@@ -3157,11 +3157,14 @@ div.flex[data-goal-strip-card]:has([data-goal-progress-summary]:not(.hidden)) { 
     display: grid; grid-template-columns: minmax(0, 1fr) auto;
   }
   .dashboard-goals .goal-strip-heading .truncate {
+    grid-column: 1 / -1; font-size: calc(13px * var(--fs-scale, 1));
     white-space: normal; overflow-wrap: anywhere; line-height: 1.3;
   }
   .dashboard-goals .goal-strip-progress {
-    grid-column: 1 / -1; max-width: 100%; margin-left: 0; text-align: left;
+    grid-area: 2 / 1; max-width: 100%; margin-left: 0; text-align: left;
   }
+  .dashboard-goals .goal-strip-heading .kpi-info-wrap { grid-area: 2 / 2; }
+  .dashboard-goals .kpi-info-btn::after { right: -8px; }
   .dashboard-goals .goal-strip-footer { font-size: calc(12px * var(--fs-scale, 1)); }
 }
 :is(button, summary)[class*="tracking-"], :is(a, label)[class~="border"][class*="tracking-"] { letter-spacing: .02em; }
