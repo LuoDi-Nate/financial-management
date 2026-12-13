@@ -2,12 +2,13 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.7] · beta · 仪表盘目标和实时指标
+## [v1.45.7] · 2026-12-13 · 仪表盘目标和实时指标
 
 - 首页目标卡突出进度与当前值、目标值，详细口径与预计时间可点开查看。
 - 储蓄率使用观察期收支，单月视图可比较上期余额。修复备用金、归因和手机账户的币种显示。
 - 证券现金调整作为本金进出，修正实时收益和累计收益目标。修正首期转出被重复扣减、行为提醒错月及年化比较单位。
 - 修复总额模式保留历史消费分类时，报表支出章节可能渲染中断的问题。
+- 已从 `4318095c` 发布。生产数据库已备份，健康和登录检查通过。本版无需数据库迁移。Docker 的 `v1.45.7` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/49065608398) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.7)。
 
 ## [v1.45.6] · 2026-12-11 · 基金份额币种和流水删除
 

@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.7](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.7) · 首页目标卡与仪表盘实时指标**
+首页目标卡突出进度、当前值和目标值。储蓄率按所选账期计算，单月视图也能查看家庭和账户环比。修正证券现金调整对投资收益的影响。
+
 **[v1.45.6](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.6) · 基金份额币种和流水删除**
 修复美元债基金人民币份额被误拦的问题。删除仅记流水的收支时，账户余额保持原值。
-
-**[v1.45.5](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.5) · 目标卡收益和退休资金**
-收益和储蓄率目标随当期入账更新，退休资金纳入期货账户的账面权益。收益历史不足一年时显示累计值。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
