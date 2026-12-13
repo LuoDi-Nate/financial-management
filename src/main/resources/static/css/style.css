@@ -3138,14 +3138,20 @@ div.flex[data-goal-strip-card]:has([data-goal-progress-summary]:not(.hidden)) { 
 }
 .dashboard-goals [data-goal-strip-axis] { margin-top: 7px; height: 4px; background: var(--rule-soft); }
 .dashboard-goals [data-goal-strip-axis] > div { background: var(--forest); }
-.dashboard-goals .goal-strip-values {
+.dashboard-goals .goal-strip-footer {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px;
   font-size: calc(13px * var(--fs-scale, 1)); color: var(--ink-soft);
   margin-top: 6px; line-height: 1.4; overflow-wrap: anywhere;
 }
+.dashboard-goals [data-estimate-dashboard] {
+  margin-left: auto; text-align: right; color: var(--ink-soft);
+  font-size: calc(12px * var(--fs-scale, 1));
+}
 .dashboard-goals .goal-strip-values > span:first-child { color: var(--ink); font-weight: 600; }
 .dashboard-goals .goal-divider { color: var(--ink-subtle); }
-.dashboard-goals [data-goal-strip-card]:not(:has([data-goal-strip-axis])) .goal-strip-values { margin-top: 17px; }
+.dashboard-goals [data-goal-strip-card]:not(:has([data-goal-strip-axis])) .goal-strip-footer { margin-top: 17px; }
 @media (max-width: 639px) {
+  .dashboard-goals [data-goal-strip-card] > a:first-child { align-items: start; }
   .dashboard-goals [data-goal-strip-card] > a:first-child > span { display: none; }
   .dashboard-goals .goal-strip-heading {
     display: grid; grid-template-columns: minmax(0, 1fr) auto;
@@ -3156,7 +3162,7 @@ div.flex[data-goal-strip-card]:has([data-goal-progress-summary]:not(.hidden)) { 
   .dashboard-goals .goal-strip-progress {
     grid-column: 1 / -1; max-width: 100%; margin-left: 0; text-align: left;
   }
-  .dashboard-goals .goal-strip-values { font-size: calc(12px * var(--fs-scale, 1)); }
+  .dashboard-goals .goal-strip-footer { font-size: calc(12px * var(--fs-scale, 1)); }
 }
 :is(button, summary)[class*="tracking-"], :is(a, label)[class~="border"][class*="tracking-"] { letter-spacing: .02em; }
 :is(button, summary).uppercase, :is(a, label)[class~="border"].uppercase { text-transform: none; }

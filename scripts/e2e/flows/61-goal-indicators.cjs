@@ -204,9 +204,14 @@ async function dashboardStrip(ui,goal,date,label){
   const card=ui.page.locator(`[data-goal-strip-card] > a[href="/goals/${goal}"]`);
   const visible=await card.innerText();
   await ui.assert(visible.includes('50.0%') && visible.includes('500.0万 / 1000.0万'),label+'首页显示进度和当前值、目标值');
-  await ui.assert(!/预计|还剩|截至|当前退休计划|修订|配置已完成|未定稿|未封板/.test(visible),label+'首页目标保持精简');
+  await ui.assert(!/还剩|截至|当前退休计划|修订|配置已完成|未定稿|未封板/.test(visible),label+'首页目标保持精简');
+  const estimate=card.locator('[data-estimate-dashboard]');
+  await ui.assert(await estimate.isVisible() && (await estimate.innerText()).trim()==='预计 '+date,label+'退休预计月份与详情一致');
   const axis=await card.locator('[data-goal-strip-axis]').boundingBox();
   const values=await card.locator('.goal-strip-values').boundingBox();
+  const when=await estimate.boundingBox();
+  await ui.assert(when&&axis&&Math.abs(when.x+when.width-axis.x-axis.width)<=1&&
+    (when.y>=values.y+values.height-1||when.x>=values.x+values.width-1),label+'预计时间靠右且不遮挡金额');
   await ui.assert(axis&&values&&Math.abs(axis.x-values.x)<=1&&values.y>=axis.y+axis.height-1,label+'分子分母显示在进度条下方');
   await ui.assert(await ui.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+'目标条无横向溢出');
   await ui.assert(await card.locator('.goal-strip-heading .truncate').evaluate(el=>el.scrollWidth<=el.clientWidth+1),label+'目标标题完整可读');
@@ -233,6 +238,23 @@ async function dashboardStrip(ui,goal,date,label){
   await card.locator('[data-kpi-info]').click();
   await ui.assert(await panel.locator('[data-priv]').first().evaluate(el=>getComputedStyle(el).filter.includes('blur')),label+'摘要金额跟随隐私模式');
   await ui.page.locator('[onclick*="togglePrivacy"]:visible').first().click();
+}
+async function dashboardPair(ui,returnGoal,date,label){
+  await ui.goto('/dashboard');
+  const pair=ui.page.locator('.dashboard-goals .goal-pair');
+  const card=pair.locator(`a[href="/goals/${returnGoal}"]`);
+  const axis=card.locator('[data-goal-strip-axis]');
+  await ui.assert(await axis.isVisible() && await axis.evaluate(el=>{
+    const track=el.getBoundingClientRect(),fill=el.firstElementChild.getBoundingClientRect();
+    return track.width>0&&track.height>0&&Math.abs(fill.width-track.width/2)<1;
+  }),label+'累计收益3.5%相对7%目标显示半条进度');
+  await ui.assert((await card.locator('.goal-strip-progress').innerText())==='50.0%' &&
+    (await card.innerText()).includes('3.5% / 7.0%'),label+'收益进度与分子分母一致');
+  await ui.assert((await pair.locator('[data-estimate-dashboard]').innerText())==='预计 '+date,
+    label+'只在退休卡显示按最新资金缺口估算的月份');
+  await ui.assert(await pair.evaluate(el=>[...el.querySelectorAll('[data-goal-strip-card]')].every(
+    c=>c.scrollWidth<=c.clientWidth+1&&c.getBoundingClientRect().right<=innerWidth+1)),label+'两张目标卡完整可见');
+  await pair.screenshot({path:'/tmp/finance-v140-review/dashboard-pair-'+label+'.png'});
 }
 module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余与独立保存',async run(ui){
   state.username='e2e-goals140-'+Date.now();
@@ -333,11 +355,36 @@ module.exports={name:'61-goal-indicators',title:'目标多指标、家庭结余�
   const returns = await returnCard.innerText();
   await ui.assert(returns.includes('200.0% / 7.0%') && !/累计收益|截至|账期未定稿|未满一年|还剩|长期|达标/.test(returns),
     '仪表盘保留正在累计的收益和年度目标，详情包含口径');
-  await ui.assert((await returnCard.locator('.goal-strip-progress').innerText()).trim()==='—','短期累计不伪造全年完成率');
-  await ui.assert(await returnCard.locator('[data-goal-strip-axis]').count()===0,'短期累计不对比年度目标进度');
+  await ui.assert((await returnCard.locator('.goal-strip-progress').innerText()).trim()==='2857.1%','超目标显示实际比例');
+  await ui.assert(await returnCard.locator('[data-goal-strip-axis]').evaluate(el=>
+    el.clientWidth>0&&el.clientWidth===el.firstElementChild.clientWidth),'超目标的条宽封顶');
+  await ui.assert((await ui.page.locator('[data-estimate-dashboard]').innerText())==='已达成','已达成的退休目标不显示未来月份');
+  // Same six-month fixture, with both goals in progress. Prior net worth is 3,000,000.
+  const setCash=amount=>db.raw(`UPDATE period_snapshot s JOIN period p ON p.id=s.period_id SET s.end_balance=${amount}
+    WHERE p.family_id=${state.family} AND s.account_id=${state.cash} AND p.status='OPEN'`);
+  setCash(5105000);
+  await dashboardPair(ui,returnGoal,dateAfter(123),'desktop');
+  await ui.phone(async mobile=>{
+    await login(mobile.page,state.username);
+    for(const width of [390,320]){
+      await mobile.page.setViewportSize({width,height:844});
+      await dashboardPair(mobile,returnGoal,dateAfter(123),'mobile-'+width);
+    }
+  });
+  await returnCard.locator('[data-kpi-info]').click();
+  const explanation=await returnCard.locator('[data-goal-progress-summary]').innerText();
+  await ui.assert(explanation.includes('50.0%')&&explanation.includes('年度达标'),'收益摘要解释实时进度与年度判定');
+  setCash(4940000);
+  await ui.goto('/dashboard');
+  await ui.assert((await returnCard.innerText()).includes('-2.0% / 7.0%') &&
+    await returnCard.locator('[data-goal-strip-axis]').evaluate(el=>el.clientWidth>0&&el.firstElementChild.clientWidth===0),
+    '亏损时保留负收益和空进度轴');
+  setCash(11000000);
+  await ui.goto('/dashboard');
   await returnCard.getByText('合成收益率目标', {exact:true}).click();
   await ui.page.waitForURL(`**/goals/${returnGoal}`);
   await ui.assert((await ui.page.locator('main').innerText()).includes('累计收益 / 年度目标'),'收益目标详情标明实际口径');
+  await ui.assert((await ui.page.locator('main').innerText()).includes('未满一年'),'短期超目标不判定年度达标');
   await ui.goto('/goals');
   await ui.assert((await ui.page.locator(`a[href="/goals/${returnGoal}"]`).innerText()).includes('截至 '+cutoff),'目标列表显示相同收益截止日');
   // Add a futures snapshot after saving the goal to check that the all-family scope follows it.

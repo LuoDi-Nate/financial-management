@@ -133,7 +133,7 @@
 | 前端 | Thymeleaf + HTMX 1.9 + Chart.js 4 + ECharts(无 SPA、无构建管线) |
 | 认证 | Spring Security + bcrypt + Session Cookie |
 | 部署 | **Docker compose 一键(v0.7,推荐)** · 或 Linux systemd + nginx 反代 :80 → :20000 · macOS launchd(可选)直连 :20000 |
-| 测试 | JUnit 5 · **1710 单元** / 45 条浏览器主线(真浏览器 + 真 DB,真实模型流程默认跳过)/ **1164 黑盒回归**护栏(含滚贴水专项守护)。见 [QA case 库](docs/qa-cases.md) |
+| 测试 | JUnit 5 · **1713 单元** / 45 条浏览器主线(真浏览器 + 真 DB,真实模型流程默认跳过)/ **1164 黑盒回归**护栏(含滚贴水专项守护)。见 [QA case 库](docs/qa-cases.md) |
 
 ## 快速开始(自托管部署)
 
@@ -356,6 +356,7 @@ bash scripts/regression-data.sh # 数据层/口径回归(原 e2e.sh · curl 端�
 - [v1.45.4 滚贴水三项配置](prd/v1.45.4.md) · [技术设计](tech-design/v1.45.md#v1454-滚贴水三项配置)。
 - [v1.45.5 目标卡收益和退休资金修复](prd/v1.45.5.md) · [技术设计](tech-design/v1.45.5.md)。
 - [v1.45.7 首页目标卡和仪表盘实时指标](prd/v1.45.7.md) · [技术设计](tech-design/v1.45.7.md)。
+- [v1.45.9 首页收益进度和退休预计月份](prd/v1.45.9.md) · [技术设计](tech-design/v1.45.9.md)。
 - [v1.43 退休资金净额](prd/v1.43.md) · [技术设计](tech-design/v1.43.md)。
 
 - [v1.42.1 退休目标详情与旧版对齐](prd/v1.42.1.md) · [技术方案附录](tech-design/v1.42.md#附录--v1421-目标-ai-月报)。统一进度、资金说明及 AI 月报的呈现，不改退休计算口径。

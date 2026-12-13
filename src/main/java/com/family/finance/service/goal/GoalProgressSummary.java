@@ -78,7 +78,13 @@ public record GoalProgressSummary(String basis, List<Section> sections, String a
                 : retirement != null && retirement.plan().getVersion() >= 2 ? "所选账户当前合计 ÷ 财务自由所需资金"
                 : retirement != null ? "可生息本金 ÷ 原计划生活本金目标"
                 : "当前值 ÷ 目标值";
-        if (progress.returnBasis() == null || progress.progressAvailable()) {
+        if (includeForecast && progress.returnBasis() != null && !progress.returnBasis().annualized()
+                && progress.dashboardProgressPct() != null) {
+            sections.add(new Section("当前进度", reducing ? progressFormula : "当前收益率 ÷ 年度目标收益率",
+                    value(progress, currency, progress.pv()) + " / " + value(progress, currency, progress.target())
+                            + " · " + progress.dashboardProgressLabel(),
+                    "进度按当前收益显示。连续满一年后再判断年度达标。", false));
+        } else if (progress.returnBasis() == null || progress.progressAvailable()) {
             sections.add(new Section("当前进度", progressFormula,
                     "当前:" + value(progress,currency,progress.pv()) + " · 目标:" + value(progress,currency,progress.target())
                             + "\n进度:" + (progress.pv() == null || progress.target() == null ? "暂不可用" : progress.progressLabel()),

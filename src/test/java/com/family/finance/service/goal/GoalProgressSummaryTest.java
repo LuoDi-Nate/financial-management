@@ -36,7 +36,9 @@ class GoalProgressSummaryTest {
         return summary.sections().stream().filter(s -> s.title().equals(title)).findFirst().orElseThrow();
     }
     @Test void retirementExplainsTheDisplayedDenominatorAnd125MonthEstimate() {
-        var summary = GoalProgressSummary.from(retirement("5000000","40000","2.5","CNY"),true);
+        var progress = retirement("5000000","40000","2.5","CNY");
+        var summary = GoalProgressSummary.from(progress,true);
+        assertEquals("预计 2037年04月", progress.dashboardRetirementEstimate());
         assertEquals("¥15,000.00 × 12 ÷ 2.5% = ¥7,200,000.00",section(summary,"生活本金").values());
         assertEquals("¥7,200,000.00 + ¥800,000.00 + ¥2,000,000.00 = ¥10,000,000.00",section(summary,"财务自由所需资金").values());
         assertTrue(section(summary,"当前进度").values().contains("50.0%"));
@@ -79,11 +81,15 @@ class GoalProgressSummaryTest {
         assertFalse(section.values().contains("÷")); assertFalse(section.note().contains("2037"));
     }
     @Test void missingContributionNeverBecomesZero() {
-        var section = section(GoalProgressSummary.from(retirement("5000000",null,"2.5","CNY"),true),"预计达成时间");
+        var progress = retirement("5000000",null,"2.5","CNY");
+        assertEquals("暂不估算", progress.dashboardRetirementEstimate());
+        var section = section(GoalProgressSummary.from(progress,true),"预计达成时间");
         assertNull(section.values()); assertTrue(section.note().contains("暂无完整月结余"));
     }
     @Test void achievedNeedsNoContribution() {
-        var section = section(GoalProgressSummary.from(retirement("11000000",null,"2.5","CNY"),true),"预计达成时间");
+        var progress = retirement("11000000",null,"2.5","CNY");
+        assertEquals("已达成", progress.dashboardRetirementEstimate());
+        var section = section(GoalProgressSummary.from(progress,true),"预计达成时间");
         assertEquals("已达成 · 0个月",section.values());
     }
     @Test void nonPositiveRealReturnIsNotDescribedAsAZeroTarget() {
@@ -99,6 +105,41 @@ class GoalProgressSummaryTest {
     private GoalProgressService.GoalProgress custom(GoalMetric metric, GoalComparator comparator) {
         var goal = Goal.builder().goalType(GoalType.CUSTOM).metric(metric).comparator(comparator).build();
         return new GoalProgressService.GoalProgress(goal,null,n("3.5"),n("7"),n("0.5"),null,null,metric,comparator,TimeMode.OPEN,null,0);
+    }
+    private GoalProgressService.GoalProgress shortReturn(String current, String target) {
+        var goal = custom(GoalMetric.RETURN_XIRR, GoalComparator.GTE).goal();
+        var basis = new GoalMetricEvaluator.ReturnBasis("累计收益", "全家", TODAY, false, true);
+        var pace = GoalPaceCalculator.compute(goal.getMetric(), goal.getComparator(), null, n(target),
+                null, TODAY, null, TODAY);
+        return new GoalProgressService.GoalProgress(goal, null, n(current), n(target), pace.attainPct(), null, null,
+                goal.getMetric(), goal.getComparator(), TimeMode.OPEN, pace, 0, null, null, basis);
+    }
+    @Test void dashboardShowsPartialReturnWithoutDeclaringAnnualAchievement() {
+        var progress = shortReturn("3.5", "7");
+        assertEquals(n("50.00"), progress.dashboardProgressPct());
+        assertNull(progress.dashboardRetirementEstimate());
+        assertFalse(progress.progressAvailable());
+        assertTrue(section(progress.summary(true), "当前进度").values().contains("50.0%"));
+        assertFalse(progress.summary(false).sections().stream().anyMatch(s -> s.title().equals("当前进度")));
+        var over = shortReturn("8.4", "7");
+        assertEquals(n("120.00"), over.dashboardProgressPct());
+        assertFalse(over.targetReached());
+    }
+    @Test void dashboardDistinguishesMissingReturnsFromZeroAndLosses() {
+        assertNull(shortReturn(null, "7").dashboardProgressPct());
+        assertNull(shortReturn("3.5", null).dashboardProgressPct());
+        assertNull(shortReturn("3.5", "0").dashboardProgressPct());
+        assertEquals(n("0.00"), shortReturn("0", "7").dashboardProgressPct());
+        var loss = shortReturn("-2", "7");
+        assertEquals(n("0.00"), loss.dashboardProgressPct());
+        assertEquals("-2.0%", loss.currentDisp());
+    }
+    @Test void legacyRetirementUsesTheNeutralScenarioMonth() {
+        var goal = Goal.builder().goalType(GoalType.RETIREMENT).build();
+        var scenario = new com.family.finance.calc.GoalProjector.ScenarioResult(
+                List.of(), List.of(), List.of(), null, LocalDate.of(2041, 7, 31), null);
+        var progress = new GoalProgressService.GoalProgress(goal, null, n("50"), n("100"), n("0.5"), null, scenario);
+        assertEquals("预计 2041年07月", progress.dashboardRetirementEstimate());
     }
     @Test void percentageGoalDoesNotPretendToBeMoneyOrAContributionForecast() {
         var summary = GoalProgressSummary.from(custom(GoalMetric.RETURN_XIRR,GoalComparator.GTE),true);
