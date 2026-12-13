@@ -341,7 +341,7 @@ mvn spring-boot:run
 测试:
 
 ```bash
-mvn test                       # JUnit 单元测试(1665)
+mvn test                       # JUnit 单元测试(见上方测试行)
 bash scripts/qa-run.sh         # 黑盒 endpoint + 模板渲染(见 README 上方测试行的黑盒回归数)
 bash scripts/qa-run.sh --static-v139 # v1.39 只读守护,不写数据库、不调模型
 node scripts/e2e/run.cjs       # 真 e2e:Playwright 开浏览器按用户路径点(失败自动截图)
@@ -355,6 +355,7 @@ bash scripts/regression-data.sh # 数据层/口径回归(原 e2e.sh · curl 端�
 - [v1.45.2 滚贴水补录更新余额](prd/v1.45.2.md) · [技术设计](tech-design/v1.45.md#v1452-补录开仓后的余额估值)。
 - [v1.45.4 滚贴水三项配置](prd/v1.45.4.md) · [技术设计](tech-design/v1.45.md#v1454-滚贴水三项配置)。
 - [v1.45.5 目标卡收益和退休资金修复](prd/v1.45.5.md) · [技术设计](tech-design/v1.45.5.md)。
+- [v1.45.7 首页目标卡和仪表盘实时指标](prd/v1.45.7.md) · [技术设计](tech-design/v1.45.7.md)。
 - [v1.43 退休资金净额](prd/v1.43.md) · [技术设计](tech-design/v1.43.md)。
 
 - [v1.42.1 退休目标详情与旧版对齐](prd/v1.42.1.md) · [技术方案附录](tech-design/v1.42.md#附录--v1421-目标-ai-月报)。统一进度、资金说明及 AI 月报的呈现，不改退休计算口径。
