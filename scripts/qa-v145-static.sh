@@ -39,6 +39,9 @@ rg -qF 'cfBreak.savingsRate()' "$java/web/dashboard/DashboardController.java"
 rg -qF 'kpis.liquidAssets(), kpis.avgExpense(), emergencyMonths' "$java/web/dashboard/DashboardController.java"
 rg -qF 'cash_adjust_expense' src/main/resources/mapper/FactMapper.xml
 rg -qF 'goal-strip-values' src/main/resources/templates/goals/_progress-strip.html
+rg -qF 'gp.dashboardProgressPct()' src/main/resources/templates/goals/_progress-strip.html
+rg -qF 'gp.dashboardRetirementEstimate()' src/main/resources/templates/goals/_progress-strip.html
+rg -qF 'data-estimate-dashboard' src/main/resources/templates/goals/_progress-strip.html
 node --check scripts/e2e/flows/61-goal-indicators.cjs
 python3 scripts/family-isolation-audit.py
 echo 'PASS v1.45: ledger valuation, rollback, family scope, export and cleanup'

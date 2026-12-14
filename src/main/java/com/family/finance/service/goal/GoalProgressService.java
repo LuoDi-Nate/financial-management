@@ -1,6 +1,7 @@
 package com.family.finance.service.goal;
 
 import com.family.finance.calc.GoalProgressCalculator;
+import com.family.finance.calc.GoalCashflowCalculator;
 import com.family.finance.calc.GoalProjector;
 import com.family.finance.domain.goal.Goal;
 import com.family.finance.domain.goal.GoalComparator;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -246,6 +248,32 @@ public class GoalProgressService {
         public boolean progressAvailable() {
             if (returnBasis != null) return pv != null && returnBasis.annualized();
             return pv != null && (retirement == null || retirement.result().coverage() != null);
+        }
+        /** The dashboard can show progress toward a rate without declaring annual achievement. */
+        public BigDecimal dashboardProgressPct() {
+            if (returnBasis != null) {
+                if (pv == null || target == null || target.signum() <= 0) return null;
+                if (!returnBasis.annualized()) {
+                    return GoalPaceCalculator.attain(comparator, pv, target, null)
+                            .movePointRight(2).setScale(2, RoundingMode.HALF_EVEN);
+                }
+            }
+            return progressAvailable() ? progressPct() : null;
+        }
+        public String dashboardProgressLabel() {
+            BigDecimal pct = dashboardProgressPct();
+            return pct == null ? "—" : pct.setScale(1, RoundingMode.HALF_EVEN).toPlainString() + "%";
+        }
+        public String dashboardRetirementEstimate() {
+            if (goal.getGoalType() != GoalType.RETIREMENT) return null;
+            if (forecast != null && forecast.supported() && forecast.result() != null) {
+                return forecast.result().state() == GoalCashflowCalculator.State.READY
+                        ? "预计 " + forecast.dateLabel() : forecast.dateLabel();
+            }
+            if (retirement != null && retirement.plan().getVersion() >= 2) return null;
+            if (targetReached()) return "已达成";
+            LocalDate date = neutralDate();
+            return date == null ? null : date.format(DateTimeFormatter.ofPattern("预计 yyyy年MM月"));
         }
         public String configurationLabel() {
             return retirement==null ? "" : retirement.configurationComplete()?"配置已完成":"配置需调整";

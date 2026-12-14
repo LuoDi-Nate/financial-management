@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.9](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.9) · 首页理财收益进度与退休预计时间**
+收益记录不足一年时，首页也会显示当前收益相对目标的进度。退休目标卡恢复预计达成月份，手机上也能同时看清金额和日期。
+
 **[v1.45.8](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.8) · 盈透持仓最新价**
 修复 BRK.B 等带点美股代码在新浪缺价时无法读取腾讯报价的问题。升级后可在盈透账户的持仓页点击「手动刷价」。
-
-**[v1.45.7](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.7) · 首页目标卡与仪表盘实时指标**
-首页目标卡突出进度、当前值和目标值。储蓄率按所选账期计算，单月视图也能查看家庭和账户环比。修正证券现金调整对投资收益的影响。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
@@ -133,7 +133,7 @@
 | 前端 | Thymeleaf + HTMX 1.9 + Chart.js 4 + ECharts(无 SPA、无构建管线) |
 | 认证 | Spring Security + bcrypt + Session Cookie |
 | 部署 | **Docker compose 一键(v0.7,推荐)** · 或 Linux systemd + nginx 反代 :80 → :20000 · macOS launchd(可选)直连 :20000 |
-| 测试 | JUnit 5 · **1710 单元** / 45 条浏览器主线(真浏览器 + 真 DB,真实模型流程默认跳过)/ **1164 黑盒回归**护栏(含滚贴水专项守护)。见 [QA case 库](docs/qa-cases.md) |
+| 测试 | JUnit 5 · **1713 单元** / 45 条浏览器主线(真浏览器 + 真 DB,真实模型流程默认跳过)/ **1164 黑盒回归**护栏(含滚贴水专项守护)。见 [QA case 库](docs/qa-cases.md) |
 
 ## 快速开始(自托管部署)
 
@@ -356,6 +356,7 @@ bash scripts/regression-data.sh # 数据层/口径回归(原 e2e.sh · curl 端�
 - [v1.45.4 滚贴水三项配置](prd/v1.45.4.md) · [技术设计](tech-design/v1.45.md#v1454-滚贴水三项配置)。
 - [v1.45.5 目标卡收益和退休资金修复](prd/v1.45.5.md) · [技术设计](tech-design/v1.45.5.md)。
 - [v1.45.7 首页目标卡和仪表盘实时指标](prd/v1.45.7.md) · [技术设计](tech-design/v1.45.7.md)。
+- [v1.45.9 首页收益进度和退休预计月份](prd/v1.45.9.md) · [技术设计](tech-design/v1.45.9.md)。
 - [v1.43 退休资金净额](prd/v1.43.md) · [技术设计](tech-design/v1.43.md)。
 
 - [v1.42.1 退休目标详情与旧版对齐](prd/v1.42.1.md) · [技术方案附录](tech-design/v1.42.md#附录--v1421-目标-ai-月报)。统一进度、资金说明及 AI 月报的呈现，不改退休计算口径。
