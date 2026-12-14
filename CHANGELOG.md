@@ -2,10 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.9] · 首页理财收益进度与退休预计时间
+## [v1.45.9] · 2026-12-14 · 首页理财收益进度与退休预计时间
 
 - 收益记录不足一年时，首页也显示当前收益相对目标的进度条。年度达标判定仍要求完整年度。
 - 退休目标卡恢复预计达成月份，窄屏可换行。报表继续保留原有时间口径。
+- 已从 `471356bf` 发布。生产数据库已备份，健康和登录检查通过。本版无需数据库迁移。Docker 的 `v1.45.9` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/49226450655) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.9)。
 
 ## [v1.45.8] · 2026-12-13 · 盈透持仓最新价
 
