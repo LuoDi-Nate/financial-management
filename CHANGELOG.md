@@ -2,6 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## [Unreleased]
+
+- 修复超级 Agent 本机直连 Gemini 时工具调用签名丢失导致后续请求返回 HTTP 400 的问题。
+
 ## [v1.45.8] · 盈透持仓最新价
 
 - 修复腾讯备用行情漏读带点的美股代码，盈透持仓中的 BRK.B 可使用腾讯报价（#49）。

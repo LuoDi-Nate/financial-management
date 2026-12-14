@@ -247,6 +247,13 @@ public class LocalToolLoopRuntime implements AgentRuntime {
 
     private record ToolCall(String id, String name, String argsJson) {}
 
+    private static final class PendingToolCall {
+        String id;
+        String name;
+        final StringBuilder arguments = new StringBuilder();
+        String thoughtSignature;
+    }
+
     private Completion streamOnce(LlmCatalog.Platform platform, String key, String model,
                                   List<Map<String, Object>> messages,
                                   List<Map<String, Object>> tools, AskSink sink, int timeoutSeconds, LlmInvocation invocation, Runnable record) throws Exception {
@@ -302,7 +309,7 @@ public class LocalToolLoopRuntime implements AgentRuntime {
 
     private Completion readCompletion(BufferedReader r, LlmCatalog.Platform platform, AskSink sink) throws Exception {
         Completion c = new Completion();
-        Map<Integer, String[]> pending = new LinkedHashMap<>();
+        Map<Integer, PendingToolCall> pending = new LinkedHashMap<>();
         boolean complete = false;
             String line;
             while ((line = r.readLine()) != null) {
@@ -332,11 +339,13 @@ public class LocalToolLoopRuntime implements AgentRuntime {
                 if (tcs.isArray()) {
                     for (var tc : tcs) {
                         int idx = tc.path("index").asInt(0);
-                        String[] slot = pending.computeIfAbsent(idx, k -> new String[]{null, null, ""});
-                        if (tc.hasNonNull("id")) slot[0] = tc.get("id").asText();
+                        PendingToolCall slot = pending.computeIfAbsent(idx, k -> new PendingToolCall());
+                        if (tc.hasNonNull("id")) slot.id = tc.get("id").asText();
                         var fn = tc.path("function");
-                        if (fn.hasNonNull("name")) slot[1] = fn.get("name").asText();
-                        if (fn.hasNonNull("arguments")) slot[2] = slot[2] + fn.get("arguments").asText();
+                        if (fn.hasNonNull("name")) slot.name = fn.get("name").asText();
+                        if (fn.hasNonNull("arguments")) slot.arguments.append(fn.get("arguments").asText());
+                        var signature = tc.path("extra_content").path("google").path("thought_signature");
+                        if (signature.isTextual()) slot.thoughtSignature = signature.textValue();
                     }
                 }
             }
@@ -345,12 +354,20 @@ public class LocalToolLoopRuntime implements AgentRuntime {
 
         c.text = c.textBuf.toString();
         for (var e : pending.entrySet()) {
-            String[] s = e.getValue();
-            if (s[1] == null) continue;
-            String id = s[0] == null ? ("call_" + e.getKey()) : s[0];
-            c.toolCalls.add(new ToolCall(id, s[1], s[2]));
-            c.rawToolCalls.add(Map.of("id", id, "type", "function",
-                    "function", Map.of("name", s[1], "arguments", s[2])));
+            PendingToolCall call = e.getValue();
+            if (call.name == null) continue;
+            String id = call.id == null ? ("call_" + e.getKey()) : call.id;
+            String arguments = call.arguments.toString();
+            c.toolCalls.add(new ToolCall(id, call.name, arguments));
+            Map<String, Object> raw = new LinkedHashMap<>();
+            raw.put("id", id);
+            raw.put("type", "function");
+            raw.put("function", Map.of("name", call.name, "arguments", arguments));
+            // Gemini 要求在同一个工具调用上原样回传签名，才能处理工具结果。
+            if (call.thoughtSignature != null) {
+                raw.put("extra_content", Map.of("google", Map.of("thought_signature", call.thoughtSignature)));
+            }
+            c.rawToolCalls.add(raw);
         }
         return c;
     }
