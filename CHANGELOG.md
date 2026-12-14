@@ -2,7 +2,7 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.9] · beta · 首页目标卡
+## [v1.45.9] · 首页理财收益进度与退休预计时间
 
 - 收益记录不足一年时，首页也显示当前收益相对目标的进度条。年度达标判定仍要求完整年度。
 - 退休目标卡恢复预计达成月份，窄屏可换行。报表继续保留原有时间口径。

@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.9](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.9) · 首页理财收益进度与退休预计时间**
+收益记录不足一年时，首页也会显示当前收益相对目标的进度。退休目标卡恢复预计达成月份，手机上也能同时看清金额和日期。
+
 **[v1.45.8](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.8) · 盈透持仓最新价**
 修复 BRK.B 等带点美股代码在新浪缺价时无法读取腾讯报价的问题。升级后可在盈透账户的持仓页点击「手动刷价」。
-
-**[v1.45.7](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.7) · 首页目标卡与仪表盘实时指标**
-首页目标卡突出进度、当前值和目标值。储蓄率按所选账期计算，单月视图也能查看家庭和账户环比。修正证券现金调整对投资收益的影响。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
