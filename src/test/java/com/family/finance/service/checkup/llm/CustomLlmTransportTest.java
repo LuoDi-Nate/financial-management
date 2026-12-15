@@ -1,8 +1,16 @@
 package com.family.finance.service.checkup.llm;
 
+import com.family.finance.domain.ask.AskScope;
 import com.family.finance.repository.FamilyRuntimeConfigMapper;
+import com.family.finance.service.ask.AskToolDispatcher;
+import com.family.finance.service.ask.AskToolRegistry;
+import com.family.finance.service.ask.AskToolResult;
+import com.family.finance.service.ask.runtime.AgentRuntime;
+import com.family.finance.service.ask.runtime.AskSink;
+import com.family.finance.service.ask.runtime.LocalToolLoopRuntime;
 import com.family.finance.service.config.*;
 import com.family.finance.service.holdingimport.VisionLlmClient;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.*;
@@ -237,6 +245,135 @@ class CustomLlmTransportTest {
     }
     @Test void fullCustomToolLoopPreservesModelAndToolCallIds() throws Exception { toolLoop(false); }
     @Test void customConfigurationChangeStopsSecondToolRound() throws Exception { toolLoop(true); }
+
+    @Nested
+    class GeminiToolSignatures {
+        static final String SIGNATURE = "/extra_content/google/thought_signature";
+        static final String DONE = "data: [DONE]\n\n";
+        final AskToolDispatcher dispatcher = mock(AskToolDispatcher.class);
+        final AskSink sink = mock(AskSink.class);
+        final List<String> prompts = new ArrayList<>();
+        LocalToolLoopRuntime runtime;
+
+        @BeforeEach void prepareRuntime() {
+            type = "text/event-stream";
+            values.put("llm_model_id", "gemini-3.1-flash-lite");
+            var router = new LlmRouter(List.of(client), config);
+            ReflectionTestUtils.setField(router, "targets", targets);
+            ReflectionTestUtils.setField(router, "testGate", gate);
+            var registry = mock(AskToolRegistry.class);
+            when(registry.openAiToolList()).thenReturn(List.of(Map.of("type", "function",
+                    "function", Map.of("name", "facts", "parameters", Map.of("type", "object")))));
+            when(dispatcher.call(eq(1L), eq("facts"), anyMap(), eq(AskScope.DETAIL)))
+                    .thenReturn(AskToolResult.of("facts").put("ok", true).build());
+            runtime = new LocalToolLoopRuntime(config, registry, dispatcher, router);
+            ReflectionTestUtils.setField(runtime, "targets", targets);
+            ReflectionTestUtils.setField(runtime, "testGate", gate);
+            ReflectionTestUtils.setField(runtime, "customTransport", transport);
+        }
+
+        private void ask(String question) {
+            runtime.run(new AgentRuntime.AskTurn(1, 1, null, "system", List.of(), question,
+                    AskScope.DETAIL, s -> {}, null, s -> {},
+                    (s, q, v, m) -> prompts.add(s + " " + q + " " + v)), sink);
+        }
+
+        private String delta(int index, String id, String args, Object signature) {
+            Map<String, Object> call = new LinkedHashMap<>();
+            call.put("index", index);
+            if (id != null) {
+                call.put("id", id);
+                call.put("type", "function");
+            }
+            if (args != null) call.put("function", id == null ? Map.of("arguments", args)
+                    : Map.of("name", "facts", "arguments", args));
+            if (signature != null) call.put("extra_content", Map.of("other", "extra-marker",
+                    "google", Map.of("thought_signature", signature, "unrelated", "private-marker")));
+            return event(Map.of("tool_calls", List.of(call)), null);
+        }
+
+        private String finish() {
+            return event(Map.of("content", "ok"), "stop") + DONE;
+        }
+
+        private JsonNode messages(int round) {
+            return json.valueToTree(received.get(round - 1)).path("messages");
+        }
+
+        @Test void lateSignatureStaysWithItsCallAcrossStepsButNotAcrossQuestions() {
+            fixtureReply = n -> switch (n) {
+                case 1 -> delta(0, "a", "{\"n\":", null) + delta(1, "b", "{\"n\":", null)
+                        + delta(1, null, "2}", null) + delta(0, null, "1}", null)
+                        + delta(0, null, null, "sig-A+/==") + DONE;
+                case 2 -> delta(0, "c", "{\"n\":3}", "sig-B+/==") + DONE;
+                default -> finish();
+            };
+            ask("one");
+            verify(sink).done();
+            assertThat(requests.get()).isEqualTo(3);
+            var history = messages(3);
+            assertThat(history.at("/2/tool_calls/0" + SIGNATURE).asText()).isEqualTo("sig-A+/==");
+            assertThat(history.at("/2/tool_calls/1/extra_content").isMissingNode()).isTrue();
+            assertThat(history.at("/5/tool_calls/0" + SIGNATURE).asText()).isEqualTo("sig-B+/==");
+            assertThat(history.at("/3/tool_call_id").asText()).isEqualTo("a");
+            assertThat(history.at("/4/tool_call_id").asText()).isEqualTo("b");
+            assertThat(history.at("/6/tool_call_id").asText()).isEqualTo("c");
+            assertThat(history.toString()).doesNotContain("private-marker", "extra-marker", "synthetic-secret-marker");
+            for (int n = 1; n <= 3; n++) verify(dispatcher).call(1, "facts", Map.of("n", n), AskScope.DETAIL);
+            assertThat(prompts).hasSize(3);
+            assertThat(prompts.toString()).doesNotContain("sig-A", "sig-B");
+            assertThat(mockingDetails(sink).getInvocations().toString()).doesNotContain("sig-A", "sig-B");
+            ask("two");
+            assertThat(messages(4).toString()).doesNotContain("sig-A", "sig-B", "tool_calls");
+            verify(gate, times(4)).observedSend(eq("CUSTOM_STREAM"), any());
+        }
+
+        @Test void nonTextSignatureIgnored() {
+            fixtureReply = n -> n == 1 ? delta(0, "a", "{}", Map.of("value", "unexpected")) + DONE : finish();
+            ask("nontext");
+            verify(sink).done();
+            assertThat(messages(2).at("/2/tool_calls/0/extra_content").isMissingNode()).isTrue();
+        }
+
+        @Test void newConfigurationStopsSignedContinuation() {
+            fixtureReply = n -> n == 1 ? delta(0, "a", "{}", "sig-A") + DONE : finish();
+            when(dispatcher.call(1, "facts", Map.of(), AskScope.DETAIL)).thenAnswer(inv -> {
+                service("NONE", true);
+                return AskToolResult.of("facts").put("ok", true).build();
+            });
+            ask("config-change");
+            verify(sink).failed(contains("配置已更新"));
+            assertThat(requests.get()).isEqualTo(1);
+        }
+
+        @Test void indexOrderSurvivesOutOfOrderFirstDeltas() {
+            fixtureReply = n -> n == 1 ? delta(1, "b", "{\"n\":2}", null)
+                    + delta(0, "a", "{\"n\":1}", "sig-A") + DONE : finish();
+            ask("reverse");
+            verify(sink).done();
+            var history = messages(2);
+            var calls = history.at("/2/tool_calls");
+            assertThat(calls.at("/0/id").asText()).isEqualTo("a");
+            assertThat(calls.at("/0" + SIGNATURE).asText()).isEqualTo("sig-A");
+            assertThat(calls.at("/1/id").asText()).isEqualTo("b");
+            assertThat(calls.at("/1/extra_content").isMissingNode()).isTrue();
+            assertThat(history.at("/3/tool_call_id").asText()).isEqualTo("a");
+            assertThat(history.at("/4/tool_call_id").asText()).isEqualTo("b");
+            var order = inOrder(dispatcher);
+            order.verify(dispatcher).call(1, "facts", Map.of("n", 1), AskScope.DETAIL);
+            order.verify(dispatcher).call(1, "facts", Map.of("n", 2), AskScope.DETAIL);
+        }
+
+        @Test void laterEmptyPlaceholderDoesNotLoseSignature() {
+            fixtureReply = n -> n == 1 ? delta(0, "a", "{", "sig-A") + delta(0, null, "}", "")
+                    + delta(1, "b", "{}", " \t") + DONE : finish();
+            ask("empty-placeholder");
+            verify(sink).done();
+            var calls = messages(2).at("/2/tool_calls");
+            assertThat(calls.at("/0" + SIGNATURE).asText()).isEqualTo("sig-A");
+            assertThat(calls.at("/1/extra_content").isMissingNode()).isTrue();
+        }
+    }
 
     @Test void cancellationClosesAWaitingStreamBeforeReadTimeout() throws Exception {
         type="text/event-stream";response=event(Map.of("content","partial"),null);holdStream=new java.util.concurrent.CountDownLatch(1);

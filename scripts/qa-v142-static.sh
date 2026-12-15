@@ -76,6 +76,14 @@ baseline(){
   test -f scripts/e2e/flows/62-ai-platforms.cjs &&
   node --check scripts/e2e/flows/63-custom-llm.cjs;
 }
+gemini_signature(){
+  local runtime="$qa142_java/service/ask/runtime/LocalToolLoopRuntime.java"
+  local tests=src/test/java/com/family/finance/service/checkup/llm/CustomLlmTransportTest.java
+  java_code_only "$runtime" | rg -qF 'Map.of("thought_signature", call.thoughtSignature)' &&
+  rg -qF 'void indexOrderSurvivesOutOfOrderFirstDeltas()' "$tests" &&
+  rg -qF 'void laterEmptyPlaceholderDoesNotLoseSignature()' "$tests"
+}
+check v142-GEMINI-SIGNATURE gemini_signature
 check v142-CUSTOM-CONFIG-ATOMIC atomic
 check v142-CUSTOM-ONE-SNAPSHOT snapshot
 check v142-CUSTOM-READY ready

@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * v1.19 · <b>本地工具循环</b>:模型出网,工具在本进程里跑。
@@ -309,7 +310,8 @@ public class LocalToolLoopRuntime implements AgentRuntime {
 
     private Completion readCompletion(BufferedReader r, LlmCatalog.Platform platform, AskSink sink) throws Exception {
         Completion c = new Completion();
-        Map<Integer, PendingToolCall> pending = new LinkedHashMap<>();
+        // 首个分片可能乱序。执行工具和回传结果都要遵循调用索引。
+        Map<Integer, PendingToolCall> pending = new TreeMap<>();
         boolean complete = false;
             String line;
             while ((line = r.readLine()) != null) {
@@ -345,7 +347,9 @@ public class LocalToolLoopRuntime implements AgentRuntime {
                         if (fn.hasNonNull("name")) slot.name = fn.get("name").asText();
                         if (fn.hasNonNull("arguments")) slot.arguments.append(fn.get("arguments").asText());
                         var signature = tc.path("extra_content").path("google").path("thought_signature");
-                        if (signature.isTextual()) slot.thoughtSignature = signature.textValue();
+                        if (signature.isTextual() && !signature.textValue().isBlank()) {
+                            slot.thoughtSignature = signature.textValue();
+                        }
                     }
                 }
             }
