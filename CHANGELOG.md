@@ -2,10 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.10] · 超级 Agent 本机直连 Gemini
+## [v1.45.10] · 2026-12-15 · 超级 Agent 本机直连 Gemini
 
 - 修复超级 Agent 本机直连 Gemini 时工具调用签名丢失导致后续请求返回 HTTP 400 的问题。感谢 @freeman-m 提交 [PR #50](https://github.com/LuoDi-Nate/financial-management/pull/50)。
 - 并行工具调用按索引顺序执行和回传，后续空白分片不再覆盖有效签名。
+- 已从 `070ddb1b` 发布。生产数据库已备份，健康和登录检查通过。本版无需数据库迁移。Docker 的 `v1.45.10` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/49480932080) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.10)。
 
 ## [v1.45.9] · 2026-12-14 · 首页理财收益进度与退休预计时间
 
