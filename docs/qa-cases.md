@@ -1,5 +1,9 @@
 # 家庭账房 v0.1 · QA 测试用例
 
+## 未发布 · Gemini 本机直连工具调用
+
+- `LocalToolLoopRoutingTest` 用合成 SSE 回包覆盖分片工具参数和同批两次工具调用。断言下一次请求保留原调用的签名、参数和工具结果 ID，无签名的调用保持原格式，最终文字继续流式返回。
+
 ## v1.45.8 · 盈透持仓的带点美股代码（#49）
 
 - 模拟新浪只返回 BABA，腾讯同批返回 BRK.B 和 BABA。断言 BRK.B 的腾讯 USD 报价按原代码写入快照，BABA 采用新浪报价。见 TencentStockClientTest 和 ISSUE49-TENCENT-TICKER 守护。
