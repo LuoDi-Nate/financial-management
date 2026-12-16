@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.11](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.11) · 新手图文手册与互动演示**
+打开[使用手册](docs/how-to-use.md)，从第一张工资卡开始，按图完成建账、填报和核对余额。站内手册支持搜索和放大截图，还能用示例账本试一遍，不会改动自家数据。
+
 **[v1.45.10](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.10) · 超级 Agent 本机直连 Gemini**
 修复查询家庭数据后因工具调用签名丢失而中断回答的问题。并行查询按调用顺序返回结果，升级后无需重新配置模型服务。
-
-**[v1.45.9](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.9) · 首页理财收益进度与退休预计时间**
-收益记录不足一年时，首页也会显示当前收益相对目标的进度。退休目标卡恢复预计达成月份，手机上也能同时看清金额和日期。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
