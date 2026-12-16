@@ -2,10 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.11] · 新手图文手册与互动演示（#45）
+## [v1.45.11] · 2026-12-16 · 新手图文手册与互动演示（#45）
 
 - 按任务查找建账、填报、持仓、报表、目标和管理步骤。新增示例家庭的分步演示和可放大的截图。
 - 同步仓库手册、场景速查、首次引导和账单导入提示。澄清余额联动、补记、当前收益与已关账报表的区别。
+- 已从 `e1d02351` 发布。生产数据库已备份，本版无需数据库迁移。健康和登录检查通过，线上手册可访问全部 44 章。Docker 的 `v1.45.11` 与 `latest` 指向同一个镜像索引，支持 `linux/amd64` 与 `linux/arm64`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/49752033390) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.11)。
 
 ## [v1.45.10] · 2026-12-15 · 超级 Agent 本机直连 Gemini
 
