@@ -10,7 +10,8 @@
   position: relative;
   z-index: 2;
 }
-.manual [hidden], #guide-nav > summary { display: none; }
+.manual [hidden] { display: none !important; }
+#guide-nav > summary { display: none; }
 .manual :is(h1, h2, h3, button, a) { letter-spacing: 0; }
 .manual a { text-decoration: none; }
 .manual a:focus-visible, .manual button:focus-visible, .manual summary:focus-visible,

@@ -11,10 +11,12 @@
   const compact = matchMedia('(max-width: 1000px)');
   const header = document.querySelector('body > header');
   const rail = nav.closest('aside');
-  const index = links.map(link => ({
-    link, chapter: document.getElementById(link.hash.slice(1)),
-    group: link.closest('details')
-  }));
+  const index = links.map(link => {
+    const chapter = document.getElementById(link.hash.slice(1));
+    // 翻页链接重复了下一章的标题，不能作为本章关键词。
+    const content = [...chapter.querySelectorAll('h2, .location, ol')].map(el => el.textContent);
+    return {link, chapter, group: link.closest('details'), text: content.join(' ').toLowerCase()};
+  });
   let active;
 
   function sizeHeader() {
@@ -33,8 +35,8 @@
   function filter() {
     const term = search.value.trim().toLowerCase();
     let count = 0;
-    for (const {link, chapter} of index) {
-      link.hidden = !chapter.textContent.toLowerCase().includes(term);
+    for (const {link, text} of index) {
+      link.hidden = !text.includes(term);
       if (!link.hidden) count++;
     }
     for (const group of groups) {
@@ -47,9 +49,11 @@
   }
   search.addEventListener('input', filter);
   search.addEventListener('keydown', event => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
-      nav.querySelector('.toc-card:not([hidden])')?.click();
+      const term = search.value.trim().toLowerCase();
+      const match = links.find(link => link.textContent.toLowerCase().includes(term));
+      (match || links.find(link => !link.hidden))?.click();
     }
     if (event.key === 'Escape' && !search.value && compact.matches) nav.open = false;
   });

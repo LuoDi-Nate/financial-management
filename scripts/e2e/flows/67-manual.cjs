@@ -76,7 +76,9 @@ module.exports = {
       await p.goForward();
       await ui.assert(await chapter(p, 'ch4'), '浏览器前进恢复章节');
       await p.locator('#guide-query').fill('从分布图');
+      await ui.assert(await p.locator('.toc-card:visible').count() === 1, '搜索不匹配上一节底部的翻页链接');
       await p.locator('#guide-query').press('Enter');
+      await ui.assert(await chapter(p, 'b3'), '回车直达透视章节');
       await p.locator('[data-step=holding]').click();
       await ui.assert((await p.locator('#b3 output').innerText()).includes('600 股'), '透视下钻到持仓');
       await p.locator('#guide-query').fill('外币账户与汇率');
