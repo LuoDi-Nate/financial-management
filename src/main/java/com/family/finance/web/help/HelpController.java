@@ -27,8 +27,8 @@ public class HelpController {
      *
      * <p>起因 issue #9:用户自述没有财会背景,「理财的买入卖出、借钱等如何体现,还是有些不好理解」。
      * 查证属实 —— 此前站内帮助页只有券商同步一篇,docs/faq.md 全是部署/备份/登录/AI 这类运维题,
-     * 一条「业务上该怎么记」都没有。正文同 docs/how-to-use.md,页面额外带两处解释性动画
-     * (填报顺序为何不能反 / 明细抽屉只能从透视格子点开)。</p>
+     * 一条「业务上该怎么记」都没有。正文与 docs/how-to-use.md 同步，
+     * 演示仅在浏览器内使用合成数字，不读取账本。</p>
      */
     @GetMapping("/help/how-to-use")
     public String howToUse(@AuthenticationPrincipal MemberPrincipal me, Model model) {

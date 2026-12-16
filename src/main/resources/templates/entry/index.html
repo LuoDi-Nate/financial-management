@@ -135,7 +135,7 @@
       <div>
         <div class="eyebrow mb-1" style="color:var(--brass-deep)">第 · 一 · 步 · 本 · 月 · 收 · 支</div>
         <h3 class="font-display text-xl font-medium"><span th:text="${me.displayName}">我</span> 的本月收支</h3>
-        <a th:href="@{/help/how-to-use}" class="font-mono text-[10.5px] no-underline hover:underline"
+        <a th:href="@{/help/how-to-use} + '#ch2'" class="font-mono text-[10.5px] no-underline hover:underline"
            style="color:var(--brass-text)" title="使用手册 · 每月怎么走一遍">· 怎么填?</a>
         <p class="text-xs text-ink-soft mt-1" th:if="${expenseMode == 'ITEMIZED'}">收支都逐笔录到账户(直接入账/出账 + 留流水)· 先录收支、最后核对余额</p>
         <p class="text-xs text-ink-soft mt-1" th:unless="${expenseMode == 'ITEMIZED'}">收入逐笔录到账户(直接入账 + 留流水 · 股票收入不虚高收益率)· 支出填一个总数 · 家庭总额 = SUM(成员)</p>
@@ -460,7 +460,7 @@
                   th:text="${T(com.family.finance.service.MoneyFormat).format2(baseCurrency, expenseBaseTotal)}">¥0</span>
           </div>
         </div>
-        <p th:if="${expenseEntries == null or expenseEntries.isEmpty()}" class="font-mono text-[11px] text-ink-subtle mt-3">本期还没录支出 · 房贷 / 日常开销… 逐笔加,自动从对应账户扣除。</p>
+        <p th:if="${expenseEntries == null or expenseEntries.isEmpty()}" class="font-mono text-[11px] text-ink-subtle mt-3">本期还没录支出 · 余额已包含这笔时，请取消「从余额里扣」。</p>
       </div>
 
       <!-- 支出侧 · 总额(默认 · 存量家庭行为不变) -->

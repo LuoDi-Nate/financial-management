@@ -2,6 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## [v1.45.11] · beta · 新手图文手册（#45）
+
+- 按任务查找建账、填报、持仓、报表、目标和管理步骤。新增示例家庭的分步演示和可放大的截图。
+- 同步仓库手册、场景速查、首次引导和账单导入提示。澄清余额联动、补记、当前收益与已关账报表的区别。
+
 ## [v1.45.10] · 2026-12-15 · 超级 Agent 本机直连 Gemini
 
 - 修复超级 Agent 本机直连 Gemini 时工具调用签名丢失导致后续请求返回 HTTP 400 的问题。感谢 @freeman-m 提交 [PR #50](https://github.com/LuoDi-Nate/financial-management/pull/50)。

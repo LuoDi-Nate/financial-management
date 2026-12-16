@@ -215,6 +215,8 @@ worktree 的工作目录里没有 `.githooks/`(那是 master 上的文件),hook 
 
 ## 7. 联动不变量登记表(改 X → 必须同步 Y,否则下游静默错)
 
+v1.45.11 新增、移动或退役页面时同步 docs/manual-coverage.md、docs/how-to-use.md 和站内手册。保留旧章节锚点，示例只用合成账本。见 #45、qa-run.sh --static-manual 和流程 67。
+
 v1.45.10 本机 Agent 按流式工具调用 index 排序执行和回传。Gemini 签名只随原调用保留，空白分片不能覆盖有效值，不进入工具参数、提示词记录或下一次提问。见 PR #50、CustomLlmTransportTest.GeminiToolSignatures 和 v142-GEMINI-SIGNATURE。
 
 v1.45.9 首页目标卡保留收益进度条及退休预计年月。当前收益相对目标的比例与年度达标分别判断，未满一年不提前判定达标。退休预计月份与详情共用结余估算，报表不带入今天的预计月份。见流程 61。

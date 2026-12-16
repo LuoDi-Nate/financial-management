@@ -487,7 +487,7 @@
 
     <!-- 文件导入 -->
     <div class="paper-card p-5">
-      <div class="eyebrow mb-3">通道一 · 账单文件</div>
+      <div class="eyebrow mb-3">账单文件</div>
       <form th:action="@{/expense/import/file}" method="post" enctype="multipart/form-data">
         <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
         <input type="hidden" name="periodId" th:value="${period.id}">
@@ -549,7 +549,7 @@
            (重传同一张图就出双份)。代码保留,等逐笔线跑顺再决定它落成什么形态。
            见 prd/v1.21.md §3.5。 */-->
     <div class="paper-card p-5">
-      <div class="eyebrow mb-3">通道二 · 截图转写 <span class="badge">还没做好</span></div>
+      <div class="eyebrow mb-3">只有银行截图怎么办？</div>
       <p class="text-[12px] text-ink-soft leading-relaxed mb-2">
         银行 App 大多没有 csv 导出,只能拍它的收支统计页。这条路我们还没接上 ——
         统计页给的是<b>算好的汇总数</b>,而这一版导进来的是<b>一笔一笔</b>的流水,两者对不上。
@@ -573,7 +573,6 @@
           填邮箱 → 提交。<br>
           <b>解压密码</b>在支付宝的「服务消息」里推送(「开具记录」里也能查)。
         </p>
-        <div class="font-mono text-[9px] text-ink-subtle mt-1">截图通道拍这一页:我的 → 账单 → <b>月账单</b></div>
       </div>
       <div>
         <div class="font-display text-[15px] mb-1">微信</div>
@@ -583,15 +582,11 @@
           填邮箱 + 支付密码。<br>
           <b>解压密码</b>在「微信支付」的通知消息里 —— <b>先记密码再去邮箱</b>。
         </p>
-        <div class="font-mono text-[9px] text-ink-subtle mt-1">截图通道拍这一页:钱包 → 账单 → 右上<b>「统计」</b></div>
       </div>
       <div class="lg:col-span-2 pt-3 border-t border-rule-soft">
         <div class="font-display text-[15px] mb-1">银行(招商 / 工商等)</div>
         <p class="text-[12px] text-ink-soft leading-relaxed">
-          <b>先走截图通道</b>:招行 App 首页「收支明细 / 月账单 · 结余月历」自带场景分类,工行同理 ——
-          拍那一页即可。<br>
-          文件解析暂时不接:各家银行导出的格式互不相同(招行 App 给的是 PDF,要 Excel 得走网银),
-          <b>没有真实样本我们不写解析器</b> —— 写了大概率是错的。
+          这里支持支付宝和微信的逐笔账单文件，无法从银行的分类汇总截图还原每笔交易。其他银行支出可回填报页手工补记。
         </p>
         <p class="text-[12px] text-ink leading-relaxed mt-2 border-l-2 border-rust pl-3">
           <b>别重复导</b>:银行卡流水里<b>必然</b>包含走支付宝/微信的那些扣款。
@@ -600,7 +595,7 @@
       </div>
     </div>
     <p class="font-mono text-[9px] text-ink-subtle mt-3">
-      以上路径核对于 2026-09。渠道改版导致对不上?<a th:href="@{/help/how-to-use}" class="underline">告诉我们</a>。
+      以上路径核对于 2026-09，渠道页面可能已变化。<a th:href="@{/help/how-to-use} + '#a6'" class="underline">查看账单导入图解</a>。
     </p>
   </div>
 
@@ -620,7 +615,7 @@
             th:text="'跳过 ' + ${b.skippedCount}">跳过 17</span>
       <span style="flex:1"></span>
       <form th:action="@{/expense/import/revoke}" method="post"
-            onsubmit="return confirm('撤掉这一批?这批导进来的流水会从账上移除,账户余额加回去。别的笔一分不动。')">
+            onsubmit="return confirm('撤掉这一批?这批导入的流水会移除，只有当初扣过的金额会加回余额。')">
         <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
         <input type="hidden" name="periodId" th:value="${period.id}">
         <input type="hidden" name="batchId" th:value="${b.id}">
@@ -678,9 +673,8 @@
       <b>账单是你整月的消费流水 —— 这是这个 app 接过的最敏感的东西。</b>
     </p>
     <ul class="text-[12px] text-ink-soft leading-relaxed mt-2 ml-4 list-disc space-y-1">
-      <li>文件<b>不落盘</b>:解析完即弃,只留「每个类目多少钱」这几个数。</li>
-      <li><b>金额永不发给 AI</b>。支付宝账单全程不过 AI(它自带分类,确定性解析)。</li>
-      <li>截图通道会把图发给你自己配的视觉服务 —— 用的是你自己的 key,和持仓截图导入同一条路。</li>
+      <li>账单文件解析后即弃。确认导入时，勾选的交易会逐笔保存到账本。</li>
+      <li>解析账单不调用 AI。主动使用「让 AI 猜」时，分类建议会把商户名、分类名交给已配置的模型，不传交易金额。</li>
       <li>zip 解压密码用完即弃,不入库、不进日志。</li>
     </ul>
   </div>

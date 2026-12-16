@@ -20,8 +20,8 @@
   <h1 class="font-display text-3xl sm:text-4xl font-medium tracking-tight">三步,开始用家庭账房</h1>
   <p class="text-ink-soft text-sm mt-3 leading-relaxed max-w-2xl">
     本工具按「<b>周期</b>」记账 —— 一个周期 = 一次月度快照。流程是
-    <span class="font-mono text-[12px] bg-card-soft border border-rule-soft px-2 py-0.5">开周期 → 填本期余额 → 关周期 → 出净资产 / 收益报告</span>。
-    每月花 10 分钟填一次,不用逐笔记。下面三步走完就能看到你家的资产全局图。
+    <span class="font-mono text-[12px] bg-card-soft border border-rule-soft px-2 py-0.5">加账户 → 开周期 → 核对余额 → 看仪表盘</span>。
+    <a th:href="@{/help/how-to-use} + '#ch1'" class="brass-link">试一遍示例账本</a>
   </p>
 
   <div class="mt-8 space-y-4">
@@ -35,7 +35,7 @@
       <div class="flex-1 min-w-0">
         <div class="font-display text-lg flex items-center gap-2">加账户
           <span th:if="${hasAccount}" class="font-mono text-[10px] text-forest border border-forest px-1.5">已完成</span></div>
-        <div class="text-ink-soft text-[13px] leading-relaxed">把银行卡 / 支付宝 / 券商 / 房 / 房贷加进来 —— 向导式,6 类账户、13 个内置模板。</div>
+        <div class="text-ink-soft text-[13px] leading-relaxed">先加一张常用银行卡，核对币种和主理人。储蓄卡选「现金」，信用卡选「贷款」。</div>
       </div>
       <a th:href="@{/accounts/new}" class="btn-ink no-underline shrink-0" th:text="${hasAccount} ? '再加一个' : '去加账户'">去加账户</a>
     </div>
@@ -61,7 +61,7 @@
       <span class="shrink-0 w-8 h-8 rounded-full border-2 border-ink text-ink font-display flex items-center justify-center">3</span>
       <div class="flex-1 min-w-0">
         <div class="font-display text-lg">填本期余额 / 记账</div>
-        <div class="text-ink-soft text-[13px] leading-relaxed">把各账户月末余额填一下(再记几笔大额收支),保存后就能在仪表盘看到净资产和真实收益。</div>
+        <div class="text-ink-soft text-[13px] leading-relaxed">已有存款直接填本期余额。若要登记本期收支和划转，先记这几笔，最后对照银行核实余额。</div>
       </div>
       <!-- 需先开周期才可记账(否则点进 /entry 会没有账期) -->
       <a th:if="${hasPeriod}" th:href="@{/entry}" class="btn-ink no-underline shrink-0">去填报</a>

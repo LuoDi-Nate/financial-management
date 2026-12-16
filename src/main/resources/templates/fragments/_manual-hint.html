@@ -11,7 +11,7 @@
 <th:block th:fragment="card">
   <div id="manualHint" class="paper-card mb-5" style="display:none;border-left:3px solid var(--brass-deep);padding:18px 20px">
     <div class="flex items-start justify-between gap-4 flex-wrap">
-      <div style="min-width:250px;flex:1">
+      <div style="min-width:min(250px,100%);flex:1">
         <div class="flex items-center gap-2 mb-1.5">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                stroke-linecap="round" stroke-linejoin="round" style="color:var(--brass-deep)">
@@ -19,9 +19,8 @@
           <h3 class="font-display text-lg sm:text-xl font-medium">第一次用?十分钟走通一个月</h3>
         </div>
         <p class="text-sm text-ink-soft mb-3" style="line-height:1.85">
-          这个软件<b class="text-ink">不用记流水</b> —— 每月只做四件事:
-          <b class="text-ink">录收入 → 填支出 → 核余额 → 关账</b>。
-          手册里有带演示的完整流程,以及「怎么从全貌钻到具体某一笔」。
+          <b class="text-ink">记收支和划转 → 核余额 → 看仪表盘 → 提交本期</b>。
+          跟着小满家的工资卡试一遍，不会改动你的账本。
         </p>
         <div class="flex items-center gap-3 flex-wrap">
           <a th:href="@{/help/how-to-use}" class="btn-ink no-underline inline-flex items-center gap-1.5"
@@ -31,7 +30,6 @@
                  stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
           <button type="button" class="btn-paper text-[11px]" data-manual-dismiss>知道了</button>
-          <span class="font-mono text-[10px] text-ink-subtle">约 4 分钟读完</span>
         </div>
       </div>
       <div class="font-mono text-ink-subtle" style="font-size:10px;line-height:1.9;max-width:200px;

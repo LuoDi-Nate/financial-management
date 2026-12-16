@@ -12,6 +12,10 @@ if [[ "${1:-}" == "--static-v142" ]]; then exec bash "$RD/scripts/qa-v142-static
 if [[ "${1:-}" == "--static-v143" ]]; then exec bash "$RD/scripts/qa-v143-static.sh"; fi
 if [[ "${1:-}" == "--static-v144" ]]; then exec bash "$RD/scripts/qa-v144-static.sh"; fi
 if [[ "${1:-}" == "--static-v145" ]]; then exec bash "$RD/scripts/qa-v145-static.sh"; fi
+if [[ "${1:-}" == "--static-manual" ]]; then
+  node --check "$RD/src/main/resources/static/js/manual.js" || exit 1
+  exec python3 "$RD/scripts/check-manual.py"
+fi
                                           # 早期的护栏也要用它(诊断/洞察那几条改成静态判据之后)
 BASE="${BASE:-http://localhost:20000}"
 source "$RD/scripts/ai-test-guard.sh"
@@ -5988,7 +5992,7 @@ DASH="$RD/src/main/resources/templates/dashboard/index.html"
   && [ "$(grep -c '<svg' "$NAV")" -ge 16 ] \
   && [ "$(grep -c 'class="goto"' "$HTPL")" -ge 20 ] \
   && [ "$(grep -c 'figure class="fig' "$HTPL")" -ge 12 ] \
-  && [ "$(ls "$RD/src/main/resources/static/img/manual/" 2>/dev/null | grep -c '\.jpg$')" -ge 12 ] \
+  && [ "$(ls "$RD/src/main/resources/static/img/manual/guide/" 2>/dev/null | grep -c '\.jpg$')" -ge 12 ] \
   && ! grep -qE 'href="/[a-z]' "$HTPL" \
   && [ "$(grep -c 'figure class="fig' "$HTPL")" -ge 18 ] \
   && grep -qF 'class="simrow' "$HTPL" \
@@ -6006,6 +6010,12 @@ DASH="$RD/src/main/resources/templates/dashboard/index.html"
   && [ -f "$RD/docs/how-to-use.md" ] && [ -f "$RD/docs/how-to-record.md" ]; } \
   && log_ok "v1632-MANUAL(站内 /help/how-to-use + 新手卡 localStorage 一年 + 导航栏与填报页常驻入口 · 卡消失后入口仍在)" \
   || log_bad "v1632-MANUAL 缺件" "see HelpController(/help/how-to-use)· templates/help/how-to-use.html(须套 layout · 不得残留 PREVIEW 条)· fragments/_manual-hint.html(manualHintDismissedAt + 默认 display:none 防闪)· nav.html 至少 2 处入口(PC+移动)· entry/index.html 与 dashboard/index.html 挂卡 · entry-points.json 登记 id=manual · docs/how-to-use.md + how-to-record.md"
+
+if bash "$RD/scripts/qa-run.sh" --static-manual; then
+  log_ok "ISSUE45-MANUAL 站内手册、仓库图文和逐页清单同步"
+else
+  log_bad "ISSUE45-MANUAL 手册缺页或不同步" "see scripts/check-manual.py"
+fi
 
 # v1246-TRANSFER-IN-USES-RECEIVED-AMOUNT · issue #21 · 跨币种划转,转入方按它收到的钱算。
 #   人民币账户转 1000 到美元账户、实到 100 美元,余额都对,美元账户却冒出「900 未解释」——

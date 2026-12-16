@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('使用手册 · 主教程与选修课')}"></head>
+<head th:replace="~{fragments/layout :: head('使用手册 · 家庭账房')}"></head>
 <body class="min-h-screen relative" id="top">
-<div id="readbar"></div>
+<link rel="stylesheet" th:href="@{/css/manual.css(v=${buildVersion})}">
 <div class="fixed top-0 left-0 right-0 h-1 bg-ink z-40"></div>
 <!-- 登录态:完整导航。用 th:block 包住 —— th:replace 优先级(1)高于 th:if(3),
      直接把 th:if 写在 <header> 上不起作用,片段照样会被渲染。 -->
@@ -17,1763 +17,1305 @@
       <span class="font-mono text-[10px] text-ink-subtle">使用手册</span>
     </a>
     <div class="flex items-center gap-3">
-      <a th:href="@{/}" class="font-mono text-[11px] text-ink-soft hover:text-ink no-underline">项目首页</a>
+      <a th:href="@{/}" class="font-mono text-[11px] text-ink-soft hover:text-ink no-underline">首页</a>
       <a th:href="@{/login}" class="btn-ink text-[11px] no-underline">登录</a>
     </div>
   </div>
 </header>
 
-<style>
-  /* 视觉沿用纸账本调性:纸底 + 细分隔线 + 衬线大标 + 等宽数字。动画只用来解释,不做装饰。 */
-  .eyebrow{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-subtle)}
-  .mono{font-family:'JetBrains Mono',monospace;font-feature-settings:"tnum" 1}
-  h1,h2,h3,h4{font-family:'Fraunces','Noto Serif SC',Georgia,serif}
-  .rule{height:1px;background:var(--rule-soft)}
-  .chapter{max-width:940px;margin:0 auto;padding:0 20px}
-
-  /* ── 滚动进场:分段 stagger ── */
-  .reveal{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s ease}
-  .reveal.in{opacity:1;transform:none}
-
-  /* ── 时间轴 ── */
-  .tl{position:relative;padding-left:30px}
-  .tl:before{content:'';position:absolute;left:7px;top:6px;bottom:6px;width:1px;background:var(--rule-soft)}
-  .tl-node{position:relative;padding:14px 0}
-  .tl-node:before{content:'';position:absolute;left:-27px;top:20px;width:9px;height:9px;border-radius:50%;
-    background:var(--paper);border:1px solid var(--rule);transition:background .4s ease,border-color .4s ease,transform .4s ease}
-  .tl-node.in:before{background:var(--brass-deep);border-color:var(--brass-deep);transform:scale(1.25)}
-  .tl-when{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.14em;color:var(--brass-text)}
-
-  /* ── 演示台 ── */
-  .stage{border:1px solid var(--rule);background:var(--card)}
-  .stage-hd{padding:10px 16px;border-bottom:1px solid var(--rule-soft);background:var(--card-soft);
-    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-  /* v1.35 · 演示台的两个按钮跟全站按钮规格(无衬线 12px · 28px · 圆角 6);
-     本页原来自带一份 .btn-ghost 覆盖了全站的 —— 删掉,用全站的 btn-ghost + 小档 */
-  .btn-run{font-family:var(--ui-sans);font-size:12px;font-weight:500;min-height:28px;padding:3px 12px;border:1px solid var(--ink);
-    border-radius:var(--r-md);background:var(--ink);color:var(--card);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-  .btn-run[disabled]{opacity:.45;cursor:default}
-
-  /* ── 演示 A · 填报顺序 ── */
-  .lane{border:1px solid var(--rule-soft);padding:16px;background:var(--card)}
-  .lane.ok{border-left:3px solid var(--forest)}
-  .lane.bad{border-left:3px solid var(--rust)}
-  .step-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:7px 0;
-    opacity:.28;transition:opacity .45s ease}
-  .step-row.on{opacity:1}
-  .step-row + .step-row{border-top:1px dashed var(--rule-soft)}
-  .amount{font-family:'JetBrains Mono',monospace;font-feature-settings:"tnum" 1;font-size:17px;transition:color .4s ease}
-  .verdict{margin-top:14px;padding:10px 12px;font-size:12.5px;line-height:1.65;opacity:0;
-    transform:translateY(6px);transition:opacity .5s ease,transform .5s ease}
-  .verdict.on{opacity:1;transform:none}
-  .verdict.ok{background:rgba(79,107,71,.10);border:1px solid var(--forest);color:var(--forest)}
-  .verdict.bad{background:rgba(156,74,42,.09);border:1px solid var(--rust);color:var(--rust)}
-
-  /* ── 演示 B · 下钻三步 ── */
-  .steps{display:flex;gap:6px;flex-wrap:wrap}
-  .pip{font-family:'JetBrains Mono',monospace;font-size:10px;padding:5px 10px;border:1px solid var(--rule);
-    color:var(--ink-subtle);cursor:pointer;background:transparent;transition:all .3s ease}
-  .pip.on{border-color:var(--ink);background:var(--ink);color:var(--paper)}
-  .panelwrap{position:relative;min-height:330px;padding:18px;display:grid;
-    grid-template-columns:minmax(0,270px) minmax(0,1fr);gap:20px;align-items:start}
-  @media(max-width:760px){.panelwrap{grid-template-columns:1fr;min-height:0}}
-
-  .seg{transition:opacity .5s ease,stroke-width .35s ease;cursor:default}
-  .seg.dim{opacity:.22}
-  .seg.hot{stroke-width:30}
-
-  .chip{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:10.5px;
-    padding:4px 9px;border:1px solid var(--brass-deep);color:var(--brass-text);background:var(--brass-soft);
-    opacity:0;transform:translateX(-6px);transition:opacity .45s ease,transform .45s ease}
-  .chip.on{opacity:1;transform:none}
-
-  table.demo{width:100%;border-collapse:collapse;font-size:12px;opacity:.25;transition:opacity .5s ease}
-  table.demo.on{opacity:1}
-  table.demo th,table.demo td{border:1px solid var(--rule-soft);padding:7px 9px;text-align:right}
-  table.demo th{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:400;color:var(--ink-subtle);
-    background:var(--card-soft);letter-spacing:.06em}
-  table.demo td:first-child,table.demo th:first-child{text-align:left}
-  td.cell{font-family:'JetBrains Mono',monospace;cursor:pointer;transition:background .4s ease,box-shadow .4s ease}
-  td.cell.hot{background:var(--brass-soft);box-shadow:inset 0 0 0 2px var(--brass-deep)}
-
-  .drawer{border:1px solid var(--rule);background:var(--card);padding:12px;margin-top:14px;
-    opacity:0;transform:translateY(10px);transition:opacity .5s ease,transform .5s ease}
-  .drawer.on{opacity:1;transform:none}
-  .pos{display:flex;align-items:center;justify-content:space-between;gap:10px;
-    border:1px solid var(--rule-soft);padding:9px 11px}
-  .pos + .pos{margin-top:7px}
-  .tag{font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;border:1px solid var(--rule);color:var(--ink-soft)}
-
-  .qtable{width:100%;border-collapse:collapse;font-size:13px}
-  .qtable td{border-bottom:1px solid var(--rule-soft);padding:11px 8px;vertical-align:top}
-  .qtable tr:hover td{background:var(--card-soft)}
-  .where{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--brass-text);white-space:nowrap}
-
-  @media (prefers-reduced-motion: reduce){
-    .reveal,.step-row,.verdict,.chip,.drawer,table.demo,.seg{transition:none!important}
-    .reveal{opacity:1;transform:none}
-  }
-
-  /* ── 章节目录 ── */
-  .toc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-  .toc-card{display:block;border:1px solid var(--rule);background:var(--card);padding:13px 15px;
-    text-decoration:none;transition:border-color .25s ease,transform .25s ease,box-shadow .25s ease}
-  .toc-card:hover{border-color:var(--brass-deep);transform:translateY(-2px);box-shadow:0 6px 16px rgba(26,23,20,.07)}
-  .toc-card .no{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--brass-text);letter-spacing:.12em}
-  .toc-card .tt{font-family:'Fraunces','Noto Serif SC',serif;font-size:15px;color:var(--ink);margin-top:3px;display:block}
-  .toc-card .dd{font-size:11.5px;color:var(--ink-soft);margin-top:5px;line-height:1.65}
-  .badge-req{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;
-    border:1px solid var(--brass-deep);color:var(--brass-text);background:var(--brass-soft)}
-  .badge-opt{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 6px;
-    border:1px solid var(--rule);color:var(--ink-subtle)}
-  .ch{scroll-margin-top:90px}
-  .ch-hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
-  .ch-no{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--brass-text);letter-spacing:.16em}
-  .lesson{border-left:2px solid var(--rule-soft);padding:2px 0 2px 16px;margin:18px 0}
-  .lesson h4{font-size:16px;margin-bottom:4px}
-  .lesson p{font-size:13.5px;color:var(--ink-soft);line-height:1.85}
-  .where2{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--brass-text)}
-  .backtop{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--ink-subtle);text-decoration:none}
-  .backtop:hover{color:var(--brass-text)}
-
-  /* ══ v1.7 · 教程页专属:比功能页更外放(它是读物,不是高频操作页)══ */
-  body{background:
-    radial-gradient(1200px 500px at 12% -8%, rgba(176,134,66,.12), transparent 60%),
-    radial-gradient(900px 420px at 92% 4%, rgba(79,107,71,.10), transparent 62%),
-    var(--paper)}
-  .hero-no{font-family:'Fraunces','Noto Serif SC',serif;font-size:clamp(64px,13vw,150px);line-height:.82;
-    color:transparent;-webkit-text-stroke:1.4px var(--rule);opacity:.55;user-select:none}
-  .kicker{display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:10px;
-    letter-spacing:.24em;text-transform:uppercase;color:var(--brass-text);
-    border:1px solid var(--brass);background:var(--brass-soft);padding:5px 12px}
-  /* 章节大编号水印 */
-  .ch{position:relative}
-  .ch-water{position:absolute;right:-6px;top:-26px;font-family:'Fraunces',serif;font-size:120px;line-height:1;
-    color:transparent;-webkit-text-stroke:1px var(--rule-soft);opacity:.7;pointer-events:none;user-select:none}
-  @media(max-width:700px){.ch-water{font-size:74px;top:-14px}}
-  /* 配图:带框 + 悬停微抬 + 图注 */
-  figure.fig{margin:16px 0 6px;border:1px solid var(--rule);background:var(--card);padding:8px;
-    transition:transform .3s ease,box-shadow .3s ease}
-  figure.fig:hover{transform:translateY(-3px);box-shadow:0 12px 30px rgba(26,23,20,.10)}
-  figure.fig img{display:block;width:100%;height:auto}
-  figure.fig figcaption{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--ink-subtle);
-    line-height:1.7;padding:8px 4px 2px}
-  /* 「去做这件事」链接 */
-  .goto{display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:11px;
-    padding:5px 11px;border:1px solid var(--brass-deep);color:var(--brass-text);background:var(--card);
-    text-decoration:none;transition:background .25s ease,color .25s ease,transform .25s ease}
-  .goto:hover{background:var(--brass-deep);color:var(--paper);transform:translateX(2px)}
-  /* 课节卡片化 */
-  .lesson{border:1px solid var(--rule-soft);border-left:3px solid var(--brass);background:var(--card);
-    padding:16px 18px;margin:16px 0;transition:border-left-color .3s ease}
-  .lesson:hover{border-left-color:var(--brass-deep)}
-  .lesson h4{font-size:17px;margin-bottom:6px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-  .lesson p{font-size:13.5px;color:var(--ink-soft);line-height:1.9}
-  /* 分组封面条 */
-  .grp{border:1px solid var(--rule);background:linear-gradient(100deg,var(--card-soft),var(--card));
-    padding:22px 24px;margin:0 0 22px}
-  .grp h2{font-size:30px;margin-bottom:6px}
-  .grp .gd{font-size:13px;color:var(--ink-soft);line-height:1.8;max-width:640px}
-  /* 阅读进度条 */
-  #readbar{position:fixed;left:0;top:0;height:2px;background:var(--brass-deep);width:0;z-index:60;
-    transition:width .12s linear}
-
-  /* ── 仿真控件:照真实页面的观感做,让教程里学的动作能直接对应到系统 ── */
-  .simrow{border:1px solid var(--rule-soft);background:var(--card);padding:10px 12px;margin-bottom:8px}
-  .simhd{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
-  .simpill{font-family:'JetBrains Mono',monospace;font-size:9px;padding:2px 7px;border:1px solid var(--rule);
-    background:var(--paper-soft);color:var(--ink-soft)}
-  .simpill.inc{border-color:var(--forest);color:var(--forest);background:rgba(79,107,71,.10)}
-  .simpill.acct{border-color:var(--rule);color:var(--ink-soft)}
-  .simfields{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
-  .simlab{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--ink-subtle);
-    display:flex;flex-direction:column;gap:3px;text-transform:uppercase;letter-spacing:.08em}
-  .siminput{font-family:'JetBrains Mono',monospace;font-feature-settings:"tnum" 1;font-size:12.5px;
-    width:88px;height:30px;padding:0 8px;text-align:right;background:var(--paper);
-    border:1px solid var(--rule);color:var(--ink)}
-  .siminput.wide{width:118px}
-  .simsel{font-family:'JetBrains Mono',monospace;font-size:11px;height:30px;padding:0 8px;
-    display:inline-flex;align-items:center;background:var(--paper);border:1px solid var(--rule);color:var(--ink-soft)}
-  .simbtn{font-family:'JetBrains Mono',monospace;font-size:10.5px;height:30px;padding:0 10px;
-    border:1px solid var(--rule);background:transparent;color:var(--ink-soft)}
-  .simbtn.on{border-color:var(--forest);background:rgba(79,107,71,.10);color:var(--forest)}
-  .simadd{font-family:'JetBrains Mono',monospace;font-size:10.5px;height:30px;padding:0 12px;
-    display:inline-flex;align-items:center;background:var(--ink);color:var(--paper)}
-  .simadd.bad{background:var(--rust)}
-  .simnote{font-size:9.5px;color:var(--ink-subtle);align-self:center}
-
-  /* ── 演示 C · 币种切换(比值不变)── */
-  .ccybtn{font-family:'JetBrains Mono',monospace;font-size:11px;padding:5px 13px;border:1px solid var(--rule);
-    background:transparent;color:var(--ink-soft);cursor:pointer;transition:all .25s ease}
-  .ccybtn.on{border-color:var(--ink);background:var(--ink);color:var(--paper)}
-  .ccyrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:9px 0}
-  .ccyrow + .ccyrow{border-top:1px dashed var(--rule-soft)}
-  .ccyval{font-family:'JetBrains Mono',monospace;font-feature-settings:"tnum" 1;font-size:15px;
-    transition:color .35s ease}
-  .ccyval.scaled{color:var(--brass-text)}
-  .ccyval.fixed{color:var(--forest)}
-
-  /* ── 演示 D · 人赚 vs 钱赚 ── */
-  .splitbar{height:26px;display:flex;border:1px solid var(--rule);background:var(--paper-soft);overflow:hidden}
-  .splitbar span{display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;
-    font-size:10px;color:var(--paper);transition:width .8s cubic-bezier(.4,0,.2,1)}
-  .seg-human{background:var(--brass-deep)}
-  .seg-money{background:var(--forest)}
-  .seg-base{background:var(--ink-subtle)}
-</style>
-
-<main class="relative z-10" style="padding-top:8px">
-  <div class="chapter" style="padding-top:18px">
-    <div class="font-mono text-[10px] tracking-[0.18em] uppercase text-ink-subtle">
-      <a th:if="${me != null}" th:href="@{/dashboard}" class="hover:text-ink no-underline">仪表盘</a>
-      <a th:if="${me == null}" th:href="@{/}" class="hover:text-ink no-underline">首页</a>
-      <span class="mx-2 text-rule">/</span><span class="text-ink">使用手册</span>
-    </div>
-  </div>
-<header class="chapter" style="padding-top:30px;padding-bottom:20px">
-  <div class="flex items-start justify-between gap-6">
-    <div style="flex:1;min-width:0">
-      <div class="kicker mb-4">账房 · 使用手册 · v1.7</div>
-      <h1 class="font-display font-medium leading-[1.05] mb-5" style="font-size:clamp(34px,5.4vw,60px)">
-        先走通一个月,<br>其余的按需再学
-      </h1>
-      <p class="text-ink-soft" style="max-width:640px;line-height:1.95;font-size:15px">
-        手册分两部分:<b class="text-ink">主教程(必修 5 章)</b>是每个人都要走一遍的完整闭环,约十分钟;
-        后面 <b class="text-ink">19 节选修课</b>按需挑着看,每章独立,不看也不影响记账。
-        <b class="text-ink">每一章都能直接点进对应页面</b>,读到哪就去做哪。
-      </p>
-    </div>
-    <div class="hero-no hidden sm:block">24</div>
-  </div>
-</header>
-<section class="chapter" style="padding-bottom:30px">
-  <div class="flex items-baseline gap-3 mb-3 flex-wrap">
-    <h2 class="text-2xl font-medium">主教程 · 第一个月</h2><span class="badge-req">必修 · 5 章</span>
-    <span class="mono" style="font-size:10.5px;color:var(--ink-subtle)">走完就能独立完成每月记账并看懂报表</span>
-  </div>
-  <div class="toc-grid mb-9">
-    <a class="toc-card" href="#ch1">
-      <span class="no">01</span> <span class="badge-req">必修</span>
-      <span class="tt">建账户</span>
-      <span class="dd">先把家里的钱分门别类装进账户。账户是这个软件的基本单位 —— 之后所有余额、收益、分析都挂在…</span>
-    </a>
-    <a class="toc-card" href="#ch2">
-      <span class="no">02</span> <span class="badge-req">必修</span>
-      <span class="tt">每月填报</span>
-      <span class="dd">这个软件不用记流水。每月进填报页做三件事,顺序照下面来能少返工。…</span>
-    </a>
-    <a class="toc-card" href="#ch3">
-      <span class="no">03</span> <span class="badge-req">必修</span>
-      <span class="tt">关账</span>
-      <span class="dd">填报页会显示「家庭本月已填收支:N / M 人」和哪些账户还没填。都齐了就关账。…</span>
-    </a>
-    <a class="toc-card" href="#ch4">
-      <span class="no">04</span> <span class="badge-req">必修</span>
-      <span class="tt">看这个月发生了什么</span>
-      <span class="dd">仪表盘上由粗到细看四步,五分钟。…</span>
-    </a>
-    <a class="toc-card" href="#ch5">
-      <span class="no">05</span> <span class="badge-req">必修</span>
-      <span class="tt">一条总原则</span>
-      <span class="dd">记住这句,九成「这笔钱要不要记」的问题自己就有答案。…</span>
-    </a>
-  </div>
-  <div class="flex items-baseline gap-3 mb-3 flex-wrap">
-    <h2 class="text-2xl font-medium">选修 A · 让录入更省力</h2><span class="badge-opt">6 节</span>
-  </div>
-  <div class="toc-grid mb-9">
-    <a class="toc-card" href="#a1">
-      <span class="no">A1</span> <span class="badge-opt">选修</span>
-      <span class="tt">AI 截图智能填报</span>
-      <span class="dd">基金 / 券商 App 里堆着十几支持仓、手 key 太累?截图上传即可。…</span>
-    </a>
-    <a class="toc-card" href="#a2">
-      <span class="no">A2</span> <span class="badge-opt">选修</span>
-      <span class="tt">券商自动同步</span>
-      <span class="dd">富途 / 老虎 / 盈透 IBKR 的只读同步:自动拉持仓与账户现金,不下单、不动钱。…</span>
-    </a>
-    <a class="toc-card" href="#a3">
-      <span class="no">A3</span> <span class="badge-opt">选修</span>
-      <span class="tt">富途 OpenD 网关</span>
-      <span class="dd">富途的同步要先在本机跑一个 OpenD 网关,向导里能下载、托管、自检。…</span>
-    </a>
-    <a class="toc-card" href="#a4">
-      <span class="no">A4</span> <span class="badge-opt">选修</span>
-      <span class="tt">逐笔持仓与自动估值</span>
-      <span class="dd">填代码 + 份额,系统每天自动拉价估值,连月末余额都不用手填。…</span>
-    </a>
-    <a class="toc-card" href="#a5">
-      <span class="no">A5</span> <span class="badge-opt">选修</span>
-      <span class="tt">贵金属与加密</span>
-      <span class="dd">贵金属按克 / 盎司录;加密走三家行情源。…</span>
-    </a>
-    <a class="toc-card" href="#a6">
-      <span class="no">A6</span> <span class="badge-opt">选修</span>
-      <span class="tt">支出账单批量导入</span>
-      <span class="dd">想要逐笔支出、又不想一笔笔敲:把支付宝 / 微信导出的账单传上来,一次几百笔。…</span>
-    </a>
-  </div>
-  <div class="flex items-baseline gap-3 mb-3 flex-wrap">
-    <h2 class="text-2xl font-medium">选修 B · 看懂自己的钱</h2><span class="badge-opt">9 节</span>
-  </div>
-  <div class="toc-grid mb-9">
-    <a class="toc-card" href="#b1">
-      <span class="no">B1</span> <span class="badge-opt">选修</span>
-      <span class="tt">资产打标</span>
-      <span class="dd">给每笔钱贴上标签,后面所有分析视角都靠它。…</span>
-    </a>
-    <a class="toc-card" href="#b2">
-      <span class="no">B2</span> <span class="badge-opt">选修</span>
-      <span class="tt">基金穿透</span>
-      <span class="dd">公募基金拆成背后真实的「股 / 债 / 现金 + 申万行业」。…</span>
-    </a>
-    <a class="toc-card" href="#b3">
-      <span class="no">B3</span> <span class="badge-opt">选修</span>
-      <span class="tt">资产透视:从全貌钻到具体一笔</span>
-      <span class="dd">10 个维度 × 7 个指标 × 10 块预设看板。四个组件分工不同,下面的演示专门讲清它们…</span>
-    </a>
-    <a class="toc-card" href="#b4">
-      <span class="no">B4</span> <span class="badge-opt">选修</span>
-      <span class="tt">归因复盘</span>
-      <span class="dd">这个月净资产的变化,到底是谁造成的。…</span>
-    </a>
-    <a class="toc-card" href="#b5">
-      <span class="no">B5</span> <span class="badge-opt">选修</span>
-      <span class="tt">收益与基准</span>
-      <span class="dd">两个收益率口径要分清,别混着看。…</span>
-    </a>
-    <a class="toc-card" href="#b6">
-      <span class="no">B6</span> <span class="badge-opt">选修</span>
-      <span class="tt">财富水位</span>
-      <span class="dd">扣掉通胀和社会财富增长,你到底有没有变富。…</span>
-    </a>
-    <a class="toc-card" href="#b7">
-      <span class="no">B7</span> <span class="badge-opt">选修</span>
-      <span class="tt">储蓄能力</span>
-      <span class="dd">你每月到底能攒下多少,这块全靠你填的那两侧收支。…</span>
-    </a>
-    <a class="toc-card" href="#b8">
-      <span class="no">B8</span> <span class="badge-opt">选修</span>
-      <span class="tt">支出分析</span>
-      <span class="dd">钱花在哪、这个月为什么变了、这些钱砍不砍得掉。需要先切到逐笔录入。…</span>
-    </a>
-    <a class="toc-card" href="#b9">
-      <span class="no">B9</span> <span class="badge-opt">选修</span>
-      <span class="tt">只分析你想管的那部分钱</span>
-      <span class="dd">自住房、车这类不打算动的,标成不参与配置分析;AI 的角度选个模板,家里的忌讳写成偏好。…</span>
-    </a>
-  </div>
-  <div class="flex items-baseline gap-3 mb-3 flex-wrap">
-    <h2 class="text-2xl font-medium">选修 C · 规划与决策</h2><span class="badge-opt">4 节</span>
-  </div>
-  <div class="toc-grid mb-9">
-    <a class="toc-card" href="#c1">
-      <span class="no">C1</span> <span class="badge-opt">选修</span>
-      <span class="tt">资产体检</span>
-      <span class="dd">配置 / 风险 / 流动性 / 收益 四个维度的诊断。…</span>
-    </a>
-    <a class="toc-card" href="#c2">
-      <span class="no">C2</span> <span class="badge-opt">选修</span>
-      <span class="tt">配置对照与调仓建议</span>
-      <span class="dd">先定目标配置,再看偏离,最后拿到具体动作。…</span>
-    </a>
-    <a class="toc-card" href="#c3">
-      <span class="no">C3</span> <span class="badge-opt">选修</span>
-      <span class="tt">财务目标</span>
-      <span class="dd">三个预设 + 自定义,每个目标都给三情景预测。…</span>
-    </a>
-    <a class="toc-card" href="#c4">
-      <span class="no">C4</span> <span class="badge-opt">选修</span>
-      <span class="tt">提前还贷决策器</span>
-      <span class="dd">该不该提前还房贷,用 18 年 NPV 视角算给你看。…</span>
-    </a>
-  </div>
-  <div class="flex items-baseline gap-3 mb-3 flex-wrap">
-    <h2 class="text-2xl font-medium">选修 D · 进阶与维护</h2><span class="badge-opt">3 节</span>
-  </div>
-  <div class="toc-grid mb-9">
-    <a class="toc-card" href="#d1">
-      <span class="no">D1</span> <span class="badge-opt">选修</span>
-      <span class="tt">多币种</span>
-      <span class="dd">本位币定家庭主币,视图币种只是显示镜头 —— 切换它不会改变你的钱,只改变用哪种货币来看。…</span>
-    </a>
-    <a class="toc-card" href="#d2">
-      <span class="no">D2</span> <span class="badge-opt">选修</span>
-      <span class="tt">指标设置与产品类目</span>
-      <span class="dd">这两处不起眼,但决定了很多指标怎么算 —— 紧急储备算不算某个账户、体检怎么判风险、基准对标…</span>
-    </a>
-    <a class="toc-card" href="#d3">
-      <span class="no">D3</span> <span class="badge-opt">选修</span>
-      <span class="tt">提醒、备份与审计</span>
-      <span class="dd">让它自己跑起来,以及出事能回滚。…</span>
-    </a>
-  </div>
-</section>
-
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="ch1" style="padding:40px 20px 8px">
-  <span class="ch-water">01</span>
-  <div class="ch-hd"><span class="ch-no">01</span><span class="badge-req">必修</span></div>
-  <h2 class="text-3xl font-medium mb-3">建账户</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">先把家里的钱分门别类装进账户。账户是这个软件的基本单位 —— 之后所有余额、收益、分析都挂在账户上。</p>
-  <a class="goto" th:href="@{/accounts}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去账户页建账户
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/ch1-accounts.jpg}" alt="账户簿:一行一个账户,类型标签前置,行内可直达持仓管理 / 券商对接 / 流水档案。" loading="lazy">
-    <figcaption>账户簿:一行一个账户,类型标签前置,行内可直达持仓管理 / 券商对接 / 流水档案。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">10 类账户,16 个模板可套 <span class="where2">账户 → 新建</span></h4>
-    <p>现金 / 股票 / 理财 / 基金 / 加密 / 贵金属 / 房产 / 贷款 / 保险 / 其他。套模板(招行储蓄卡、余额宝、富途证券、蚂蚁财富…)会帮你把平台、币种、产品类目一并填好。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">每个账户填三件事 <span class="where2">主理人 · 平台 · 币种</span></h4>
-    <p><b class="text-ink">主理人</b>决定「按成员看」算谁的;<b class="text-ink">平台</b>决定「平台安全」视角;<b class="text-ink">币种</b>支持 CNY / USD / HKD 自动换算。现在随手填,后面分析时才有得切。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">贷款账户 <span class="where2">正负号系统自动处理</span></h4>
-    <p>房贷、消费贷、信用卡都建成「贷款」类型,余额填还欠多少。<b class="text-ink">填正数或负数都行</b>,系统统一存成负债,不会算错。</p>
-    <p class="mt-3">贷款趋势建议已换成固定还款。升级后到填报页按提示给每笔贷款设一下,或者选择“每月自己填”。设定后到日子确认,付款账户记本金和适用利息,贷款余额同时更新;已填过本期余额的新设置从下期开始。已有银行账单或手工还贷不再重复记。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="ch2" style="padding:40px 20px 8px">
-  <span class="ch-water">02</span>
-  <div class="ch-hd"><span class="ch-no">02</span><span class="badge-req">必修</span></div>
-  <h2 class="text-3xl font-medium mb-3">每月填报</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">这个软件<b class="text-ink">不用记流水</b>。每月进填报页做三件事,顺序照下面来能少返工。</p>
-  <a class="goto" th:href="@{/entry}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去填报页
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/ch2-entry.jpg}" alt="填报页「本月收支」:上半是逐笔收入(金额 + 类目 + 进哪个账户),下半是支出(默认一个总数,可切成逐笔)。副标题就写着当前用的是哪种。" loading="lazy">
-    <figcaption>填报页「本月收支」:上半是逐笔收入(金额 + 类目 + 进哪个账户),下半是支出(默认一个总数,可切成逐笔)。副标题就写着当前用的是哪种。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">① 先录收入(逐笔) <span class="where2">现金收入 / 股票收入</span></h4>
-    <p>填金额 + 类目 + <b class="text-ink">这笔钱进了哪个账户</b>。工资、奖金、股息、利息都这么记。录一笔,系统<b class="text-ink">立即把钱加进那个账户的余额</b>,还留一条流水。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">② 再填支出 <span class="where2">本月总支出 / 逐笔支出</span></h4>
-    <p><b class="text-ink">支出有两种填法,自己选</b>(默认「总额」,老用户升级后一切不变):</p>
-    <ul style="margin:.5rem 0 .25rem 1.1rem;line-height:1.9">
-      <li><b class="text-ink">总额</b> —— 每位成员各填一个数,从微信 / 支付宝 / 信用卡账单抄总数过来。不用拆分类、不用逐笔。</li>
-      <li><b class="text-ink">逐笔</b> —— 每笔选账户 + 类目,自动从该账户余额扣除。多花点时间,换来整章<b class="text-ink">支出分析</b>(见选修 B8)与更准的账户级收益率。嫌敲得慢就用账单批量导入(选修 A6)。</li>
-    </ul>
-    <p>在<b class="text-ink">管理 → 提醒与模板 → 支出录入方式</b>里切。切换<b class="text-ink">不动任何已录数据</b>:
-       切到逐笔后原来填的总额还在,切回总额后已录的逐笔也不删。</p>
-    <a class="goto" th:href="@{/admin/reminders}">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-           stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      去切换支出录入方式
-    </a>
-    <p class="mt-3" style="line-height:1.9">逐笔支出有<b class="text-ink">两个各自独立的分类</b>,别把它们混成一个:</p>
-    <ul style="margin:.4rem 0 .25rem 1.1rem;line-height:1.9">
-      <li><b class="text-ink">资金性质</b>(必选)—— 日常开支 / 还贷 / 利息支出 / 转账给亲属。
-          它决定这笔钱算不算「可调的那部分」:<b class="text-ink">还贷和利息压不下去,日常开支才是</b>。这四个是内置的。</li>
-      <li><b class="text-ink">消费分类</b>(可选)—— 餐饮美食 / 交通出行 / 住房物业……一棵你自己维护的树,
-          大类下可以再分细类。<b class="text-ink">点大类就能提交</b>,想细分再多点一下细类,不强制也不用预先决定。</li>
-    </ul>
-    <p class="mt-2" style="line-height:1.9">还有一个勾:<b class="text-ink">「这笔是一次性的」</b>。
-       买冰箱、换手机、一次旅行 —— 勾上它,这笔就不会污染「常态月均」那个数(见选修 B8)。
-       默认不勾,因为绝大多数笔不是一次性的。</p>
-    <a class="goto" th:href="@{/expense/categories}">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-           stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      去维护消费分类
-    </a>
-    <p class="mt-2" style="line-height:1.9"><b class="text-ink"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:inline-block;vertical-align:-2px;color:var(--rust)"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> 逐笔录入会扣余额</b>,所以第 ③ 步的顺序更要紧:
-       如果你已经照银行 App 填了月末余额(那个数本就含这笔消费),再录这笔就会扣第二次。
-       记住「<b class="text-ink">先录收支,最后核对余额</b>」就不会踩。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">③ 最后核对余额 <span class="where2">各账户行</span></h4>
-    <p>收入已在第 ① 步自动进去了,这里通常只需确认。某账户忘填不会缺口(沿用上一期),但数就不准了。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">跨账户搬钱要记一笔 <span class="where2">账户间划转</span></h4>
-    <p>从工资卡转 5 万去证券账户,用「划转」记 —— 系统知道那是搬家,<b class="text-ink">不算收入也不算支出</b>。不记的话总净资产还对,但账户级收益率会失真。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-<!-- ══ 演示 A · 仿真填报页(v1.7 重做:控件与文案照真实页面 1:1,避免"教程学会了到系统还是不会用")══ -->
-<section class="chapter" style="padding:10px 20px 44px">
-  <div class="stage reveal">
-    <div class="stage-hd">
-      <div>
-        <div class="eyebrow">演 示 A · 仿 真 操 作</div>
-        <h3 class="text-lg font-medium mt-0.5">为什么必须「先录收入,后核余额」</h3>
+<main class="manual" id="manual">
+  <aside class="guide-rail">
+    <details id="guide-nav" open>
+      <summary>手册目录 <span id="guide-active"></span></summary>
+      <div class="guide-catalog">
+        <h1>家庭账房使用手册</h1>
+        <label class="guide-search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+          <input id="guide-query" type="search" autocomplete="off" placeholder="搜索，如工资、退休" aria-label="搜索手册">
+        </label>
+        <div id="guide-found" role="status" hidden></div>
+        <nav aria-label="按任务查找">
+      <details class="guide-group" open>
+        <summary><span>01</span>第一个月</summary>
+        <a class="toc-card" href="#ch1">先建一张工资卡</a>
+        <a class="toc-card" href="#start">登录与第一次改密</a>
+        <a class="toc-card" href="#ch2">每月先记收支，再核余额</a>
+        <a class="toc-card" href="#ch4">看懂净资产怎么变</a>
+        <a class="toc-card" href="#ch3">提交本期与关账宽限</a>
+        <a class="toc-card" href="#ch5">划转、补录与更正</a>
+      </details>
+      <details class="guide-group">
+        <summary><span>02</span>日常填报</summary>
+        <a class="toc-card" href="#fixed">固定收支与每月还款</a>
+        <a class="toc-card" href="#remind">选总额或逐笔，设提醒</a>
+        <a class="toc-card" href="#cats">支出分类与一次性开销</a>
+        <a class="toc-card" href="#a6">导入微信或支付宝账单</a>
+        <a class="toc-card" href="#manage">账户分组、排序和账本</a>
+        <a class="toc-card" href="#trash">停用、删除与找回</a>
+      </details>
+      <details class="guide-group">
+        <summary><span>03</span>持仓与同步</summary>
+        <a class="toc-card" href="#a4">把持仓和现金加在一起</a>
+        <a class="toc-card" href="#fund">基金份额与货币基金</a>
+        <a class="toc-card" href="#a1">从截图更新持仓</a>
+        <a class="toc-card" href="#a5">贵金属与加密资产</a>
+        <a class="toc-card" href="#a2">只读同步券商账户</a>
+        <a class="toc-card" href="#a3">富途网关怎么检查</a>
+        <a class="toc-card" href="#futures">期货账户与结算核对</a>
+      </details>
+      <details class="guide-group">
+        <summary><span>04</span>看懂家庭资产</summary>
+        <a class="toc-card" href="#reports">本月看仪表盘，往月看报表</a>
+        <a class="toc-card" href="#b4">定位哪笔钱带来变化</a>
+        <a class="toc-card" href="#b5">对比收益与基准</a>
+        <a class="toc-card" href="#b6">用财富水位看购买力</a>
+        <a class="toc-card" href="#b7">每个月能留下多少</a>
+        <a class="toc-card" href="#b8">支出为何突然变多</a>
+        <a class="toc-card" href="#b1">给资产补标签</a>
+        <a class="toc-card" href="#b2">查看基金底层投向</a>
+        <a class="toc-card" href="#b3">从分布图查到一笔持仓</a>
+      </details>
+      <details class="guide-group">
+        <summary><span>05</span>目标与体检</summary>
+        <a class="toc-card" href="#c3">选一个家庭目标</a>
+        <a class="toc-card" href="#retire">退休生活账与预计月份</a>
+        <a class="toc-card" href="#custom">跟踪一笔钱或收益率</a>
+        <a class="toc-card" href="#c1">家庭体检与单账户检查</a>
+        <a class="toc-card" href="#b9">选择分析范围与模板</a>
+        <a class="toc-card" href="#c2">读配置差距和调仓计划</a>
+        <a class="toc-card" href="#c4">比较提前还贷的两种情景</a>
+      </details>
+      <details class="guide-group">
+        <summary><span>06</span>管理与维护</summary>
+        <a class="toc-card" href="#admin">管理总览与手机操作</a>
+        <a class="toc-card" href="#family">与家人分工</a>
+        <a class="toc-card" href="#d1">外币账户与汇率</a>
+        <a class="toc-card" href="#d2">指标、模板和数值阈值</a>
+        <a class="toc-card" href="#sources">行情与数据源</a>
+        <a class="toc-card" href="#ai">接入模型与查看发送内容</a>
+        <a class="toc-card" href="#ask">向超级 Agent 提问</a>
+        <a class="toc-card" href="#d3">立即备份与导出</a>
+        <a class="toc-card" href="#audit">审计与账目对账</a>
+      </details>
+        </nav>
       </div>
-      <div class="flex gap-2">
-        <button class="btn-run" id="runA">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l14 8-14 8z"/></svg>
-          播放
-        </button>
-        <button class="btn-ghost text-xs" id="resetA">重置</button>
-      </div>
-    </div>
-    <div class="p-5">
-      <p class="text-sm text-ink-soft mb-4" style="line-height:1.85">
-        下面两台是<b class="text-ink">仿真的填报页</b>(控件与真实页面一致)。同一个月、同一笔工资,
-        只是操作顺序不同 —— 左边对,右边把工资算了两次。
-      </p>
-
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- ───────── 正确顺序 ───────── -->
-        <div class="lane ok" id="laneA-ok">
-          <div class="mono mb-3" style="font-size:10.5px;color:var(--forest)">① 先录收入 → ② 后核余额　（正确）</div>
-
-          <!-- 仿真:收入录入行 -->
-          <div class="simrow step-row" data-i="1">
-            <div class="simhd"><span class="simpill inc">收入</span>
-              <span class="mono" style="font-size:9.5px;color:var(--ink-subtle)">先选类型 · 现金填金额</span></div>
-            <div class="simfields">
-              <button type="button" class="simbtn on">现金收入</button>
-              <button type="button" class="simbtn">股票收入</button>
-              <label class="simlab">金额 ¥<input class="siminput" value="10,000" readonly></label>
-              <label class="simlab">类目<span class="simsel">工资</span></label>
-              <label class="simlab">现金账户<span class="simsel">招行储蓄卡-工资</span></label>
-              <span class="simadd">+ 加一笔</span>
-            </div>
-          </div>
-
-          <!-- 仿真:账户余额行 -->
-          <div class="simrow step-row" data-i="3">
-            <div class="simhd"><span class="simpill acct">现金</span>
-              <span class="font-display" style="font-size:13px">招行储蓄卡-工资</span></div>
-            <div class="simfields">
-              <label class="simlab">本期余额
-                <input class="siminput wide ok-total" value="26,519.00" readonly></label>
-              <span class="mono simnote" style="color:var(--forest)">收入已自动入账,核对一下就行</span>
-            </div>
-          </div>
-
-          <div class="step-row" data-i="2">
-            <span class="text-sm">录入后账户余额</span>
-            <span class="amount" style="color:var(--forest)">16,519 + 10,000 = 26,519</span>
-          </div>
-          <div class="step-row" data-i="4">
-            <span class="text-sm">与银行 App 对照</span>
-            <span class="amount" style="color:var(--forest)">一致 · 无需改动</span>
-          </div>
-
-          <div class="verdict ok" id="verdA-ok">
-            余额 <b>¥26,519</b> 正确。这笔钱既进了余额、也留下一条流水 —— 之后「人赚 / 储蓄率 / XIRR」都算得对。
-          </div>
+    </details>
+  </aside>
+  <article class="guide-body">
+    <nav class="guide-path" aria-label="新手路线">
+      <a href="#ch1"><span>01</span> 建账户</a>
+      <a href="#ch2"><span>02</span> 填收支</a>
+      <a href="#ch4"><span>03</span> 看结果</a>
+      <a href="#ch3"><span>04</span> 关账</a>
+    </nav>
+    <section class="chapter ch" id="ch1" tabindex="-1">
+      <div class="badge-req">第一个月　/　01</div>
+      <h2>先建一张工资卡</h2>
+      <p class="location">账户 → 添加账户</p>
+      <div class="practice" data-tour hidden>
+        <div class="practice-line"><strong>小满家的第一本账</strong><span>示例账本 · 不会保存</span></div>
+        <div class="simrow" aria-live="polite">
+          <div class="mock-book"><span data-place>账户簿</span><div data-value>工资卡</div><span data-context>现金 · 人民币</span></div>
+          <div><b data-step-title></b><p data-instruction></p></div>
         </div>
-
-        <!-- ───────── 错误顺序 ───────── -->
-        <div class="lane bad" id="laneA-bad">
-          <div class="mono mb-3" style="font-size:10.5px;color:var(--rust)">① 先填余额 → ② 再录收入　（会重复计）</div>
-
-          <div class="simrow step-row" data-i="1">
-            <div class="simhd"><span class="simpill acct">现金</span>
-              <span class="font-display" style="font-size:13px">招行储蓄卡-工资</span></div>
-            <div class="simfields">
-              <label class="simlab">本期余额
-                <input class="siminput wide" value="26,519.00" readonly></label>
-              <span class="mono simnote">照银行 App 填的,已含这月工资</span>
-            </div>
-          </div>
-
-          <div class="simrow step-row" data-i="2">
-            <div class="simhd"><span class="simpill inc">收入</span>
-              <span class="mono" style="font-size:9.5px;color:var(--ink-subtle)">又去补录那笔工资</span></div>
-            <div class="simfields">
-              <button type="button" class="simbtn on">现金收入</button>
-              <label class="simlab">金额 ¥<input class="siminput" value="10,000" readonly></label>
-              <label class="simlab">现金账户<span class="simsel">招行储蓄卡-工资</span></label>
-              <span class="simadd bad">+ 加一笔</span>
-            </div>
-          </div>
-
-          <div class="step-row" data-i="3">
-            <span class="text-sm">系统再次自动入账</span>
-            <span class="amount" style="color:var(--rust)">26,519 + 10,000</span>
-          </div>
-          <div class="simrow step-row" data-i="4">
-            <div class="simhd"><span class="simpill acct">现金</span>
-              <span class="font-display" style="font-size:13px">招行储蓄卡-工资</span></div>
-            <div class="simfields">
-              <label class="simlab">本期余额
-                <input class="siminput wide bad-final" value="36,519.00" readonly></label>
-              <span class="mono simnote" style="color:var(--rust)">比银行 App 多了 10,000</span>
-            </div>
-          </div>
-
-          <div class="verdict bad" id="verdA-bad">
-            凭空多了 <b>¥10,000</b>。净资产虚高,而且这笔钱被当成「人赚的」算了两次 —— 储蓄率、收益率跟着一起错。
-          </div>
+        <div class="practice-line">
+          <div><button type="button" class="btn-paper" data-prev>上一步</button> <span data-index></span></div>
+          <button type="button" class="btn-ink" data-next>添加账户</button>
         </div>
       </div>
-
-      <p class="mono mt-4" style="font-size:10.5px;color:var(--ink-subtle);line-height:1.8">
-        记住这条机制就够了:<b style="color:var(--ink)">录一笔收入 = 往那个账户的余额上加一笔</b>。
-        所以先录收入,余额会自己变对;反过来则会加两次。
-      </p>
-    </div>
-  </div>
-</section>
-
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="ch3" style="padding:40px 20px 8px">
-  <span class="ch-water">03</span>
-  <div class="ch-hd"><span class="ch-no">03</span><span class="badge-req">必修</span></div>
-  <h2 class="text-3xl font-medium mb-3">关账</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">填报页会显示「家庭本月已填收支:N / M 人」和哪些账户还没填。都齐了就关账。</p>
-  <a class="goto" th:href="@{/admin/periods}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去周期管理关账
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/ch3-periods.jpg}" alt="周期管理页的「账期什么时候关」:立即关账 / 月底过完再给 2 天 / 再给 5 天 / 我自己关,四档并排,每档都写着它的代价。" loading="lazy">
-    <figcaption>周期管理 →「账期什么时候关」。四档并排,<b>每一档都同时写「你得到什么」和「代价是什么」</b> —— 只说好处不说代价的配置项,用户选完才发现报表晚两天出,那是我们的错。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">关账不是走形式 <span class="where2">管理 → 周期管理</span></h4>
-    <p>收益类指标(本月资产收益 / 家庭 XIRR / 资产年化 / 人赚钱赚)<b class="text-ink">只统计已关账的账期</b>。填报中的月份通常「余额填了、收支没录齐」,拿它算收益会把没录的收支当成投资收益。所以<b class="text-ink">没关账 = 这个月不进收益统计</b>,页面会标明当前算的是哪一期。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">什么时候关,你自己定 <span class="where2">管理 → 周期管理 → 关账节奏</span></h4>
-    <p>系统原来在次月一开始就把上月锁上了,而微信 / 支付宝 / 信用卡最方便拿到的<b class="text-ink">整月账单,要等月底过完才出</b> ——
-       于是「月初拿完整账单再填」这条最自然的路径反而得先去重开账期。现在四档任选:</p>
-    <ul style="margin:.5rem 0 .25rem 1.1rem;line-height:1.9">
-      <li><b class="text-ink">立即关账</b>(默认,与老版本逐分一致)—— 新月份一开始,上月立刻锁上。月底最后几天的消费要自己补算进去。</li>
-      <li><b class="text-ink">月底过完再给 2 天</b>(推荐)—— 这 2 天就是拿来填完整账单的。</li>
-      <li><b class="text-ink">月底过完再给 5 天</b> —— 信用卡账单日晚于月末的家庭适用。</li>
-      <li><b class="text-ink">我自己关</b> —— 你决定什么时候。兜底:到下下个月开始时系统还是会关掉它,不会让一个月一直悬着。</li>
-    </ul>
-    <p class="mt-2" style="line-height:1.9">每一档旁边都写着它的<b class="text-ink">代价</b> —— 宽限期里上月还没关,
-       那段时间的收益类指标就仍然锚在更早的一期。这是选择,不是 bug。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">宽限期里,两个月同时可填 <span class="where2">填报页</span></h4>
-    <p>选了 T+2 / T+5 / 我自己关之后,宽限期内<b class="text-ink">上月与本月同时是「可填」状态</b>,填报页把两期<b class="text-ink">并排</b>摆出来,
-       默认落在要补录的<b class="text-ink">上月</b>那一侧 —— 因为你这几天来,十有八九是来补上月的。</p>
-    <p class="mt-2" style="line-height:1.9">与之配套的两件事:<b class="text-ink">批量导入默认记到上月</b>;
-       报表<b class="text-ink">锚住上月而不会倒退</b>到上上月,并如实标注它「仍在填报中」。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="ch4" style="padding:40px 20px 8px">
-  <span class="ch-water">04</span>
-  <div class="ch-hd"><span class="ch-no">04</span><span class="badge-req">必修</span></div>
-  <h2 class="text-3xl font-medium mb-3">看这个月发生了什么</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">仪表盘上由粗到细看四步,五分钟。</p>
-  <a class="goto" th:href="@{/dashboard}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去仪表盘
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/ch4-kpi.jpg}" alt="仪表盘 KPI 带:净资产 / 总资产 / 总负债 / 紧急储备 / 资产收益。收益类会标明口径期。" loading="lazy">
-    <figcaption>仪表盘 KPI 带:净资产 / 总资产 / 总负债 / 紧急储备 / 资产收益。收益类会标明口径期。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">① 概览 <span class="where2">仪表盘顶部</span></h4>
-    <p>净资产多少、比上月涨跌多少、紧急储备够几个月、总资产总负债各多少。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">② 人赚 vs 钱赚 <span class="where2">本期怎么变</span></h4>
-    <p>资产变化里多少是工资攒的(人赚)、多少是投资赚的(钱赚)。等式:ΔNW = 人赚 + 钱赚 + 开账基线。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">③ 归因复盘 <span class="where2">归因复盘</span></h4>
-    <p>变化具体由谁贡献,五个视角可切,带 12 期趋势。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">④ 资产洞察 <span class="where2">洞察条</span></h4>
-    <p>系统按规则给的提示:负债率偏高、应急金不足、过度集中、可考虑提前还贷等。</p>
-  </div>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/ch4-attr.jpg}" alt="归因复盘:把这个月的变化拆到各贡献方,可切账户 / 成员 / 平台 / 币种 / 账户类型五个视角。" loading="lazy">
-    <figcaption>归因复盘:把这个月的变化拆到各贡献方,可切账户 / 成员 / 平台 / 币种 / 账户类型五个视角。</figcaption>
-  </figure>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-<!-- ══ 演示 D · 人赚 vs 钱赚 ══ -->
-<section class="chapter" style="padding:6px 20px 34px">
-  <div class="stage reveal">
-    <div class="stage-hd">
-      <div>
-        <div class="eyebrow">演 示 D</div>
-        <h3 class="text-lg font-medium mt-0.5">同样是净资产 +10 万,含义可能完全不同</h3>
+      <ol>
+        <li>从最常用的一张银行卡开始。第一次只要记清今天有多少钱，之前每笔消费可以留在原来的账单里。</li>
+        <li>点「添加账户」，选一个银行卡模板或自定义。显示名写“工资卡”，类型选「现金」，币种与银行一致。主理人选平时核对这张卡的人，两个人都能管的可以选「共同」。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/new.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 为工资卡选现金类型、人民币和主理人。账户建好后再填余额。">
+          <img th:src="@{/img/manual/guide/new.jpg}" loading="lazy" alt="为工资卡选现金类型、人民币和主理人。账户建好后再填余额。">
+        </a>
+        <figcaption>为工资卡选现金类型、人民币和主理人。账户建好后再填余额。</figcaption>
+      </figure></li>
+        <li>点表单下方的「添加账户」，回到账户簿确认只出现一行工资卡。微信或支付宝如果直接扣这张卡，只把零钱账户里实际存的钱另记一份。</li>
+        <li>进入「管理 → 周期」。没有进行中的周期时，点「立即开下一周期」。已有本月就直接去填报，跳过标着“测试”的强制开期按钮。</li>
+        <li>第一次先确定起点。工资卡已有 2 万元，就在「填报」的工资卡行填本期余额 20000 并保存。不要把这笔存款填成工资。下期有了对照，再看这一个月赚了多少。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/open.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先确认没有开放的周期，再开本期。">
+          <img th:src="@{/img/manual/guide/open.jpg}" loading="lazy" alt="先确认没有开放的周期，再开本期。">
+        </a>
+        <figcaption>先确认没有开放的周期，再开本期。</figcaption>
+      </figure></li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/accounts/new}">添加账户 ↗</a>
+        <a class="goto" th:href="@{/admin/periods}">开周期 ↗</a>
+        <a class="goto" th:href="@{/entry}">填本期余额 ↗</a>
       </div>
-      <div class="steps">
-        <button class="pip on" data-case="1">全靠工资攒</button>
-        <button class="pip" data-case="2">一半攒一半赚</button>
-        <button class="pip" data-case="3">工资攒了但投资亏</button>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#ch2">下一节 · 每月先记收支，再核余额 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="start" tabindex="-1">
+      <div class="badge-req">第一个月　/　02</div>
+      <h2>登录与第一次改密</h2>
+      <p class="location">登录 → 修改密码</p>
+
+      <ol>
+        <li>自建完成后，从部署者领取登录名和初始密码。共用的演示站只适合试用。第一次登录如提示改密，先完成改密再建账。</li>
+        <li>登录后可从本章入口打开「修改密码」。忘记密码时，请仍能登录的家人去「管理 → 成员」重置。全家都进不去时，由部署者按常见问题里的恢复步骤处理。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/loginhelp.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先输入当前密码，再设置和确认新密码。不要在公开演示账本里填写个人信息。">
+          <img th:src="@{/img/manual/guide/loginhelp.jpg}" loading="lazy" alt="先输入当前密码，再设置和确认新密码。不要在公开演示账本里填写个人信息。">
+        </a>
+        <figcaption>先输入当前密码，再设置和确认新密码。不要在公开演示账本里填写个人信息。</figcaption>
+      </figure></li>
+        <li>首页出现「三步，开始用家庭账房」时，按顺序加账户、开本期周期、填余额。已有账户和周期时，首页会直接进入仪表盘。</li>
+        <li>保存后遇到错误或登录过期，先重新登录并查看对应月份的流水和余额，确认没有写入再重试，避免重复提交。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/profile/password}">修改密码 ↗</a>
       </div>
-    </div>
-    <div class="p-5">
-      <p class="text-sm text-ink-soft mb-4" style="line-height:1.85">
-        这三种情况净资产都涨了 10 万,但<b class="text-ink">你该做的事完全不同</b>。点上面三个按钮看拆解。
-      </p>
-      <div class="mb-2 flex items-baseline justify-between">
-        <span class="mono" style="font-size:11px;color:var(--ink-subtle)">本期净资产变化</span>
-        <span class="mono" style="font-size:16px" id="dNW">+¥100,000</span>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#ch2">下一节 · 每月先记收支，再核余额 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="ch2" tabindex="-1">
+      <div class="badge-req">第一个月　/　03</div>
+      <h2>每月先记收支，再核余额</h2>
+      <p class="location">填报 → 我的本月收支</p>
+      <div class="practice" data-sim="order" hidden>
+        <h3>先抄余额会多出多少钱？</h3>
+        <p>工资卡原有 2 万元，收到 8000 元工资。本例先不计消费。</p>
+        <div class="pick"><button type="button" data-order="normal">先录收入</button><button type="button" data-order="reverse">先填余额</button></div>
+        <output></output>
       </div>
-      <div class="splitbar mb-3">
-        <span class="seg-human" id="segHuman" style="width:100%">人赚</span>
-        <span class="seg-money" id="segMoney" style="width:0%">钱赚</span>
+      <ol>
+        <li>先看填报页顶部的月份。两个月都能填时，按钱实际发生的月份选择。以下用已经建好账的第二个月举例。</li>
+        <li>工资卡上期末有 2 万元。点「现金收入」，金额填 8000，类目选工资，选工资卡，点「加一笔」。余额会变成 28000。收到的是股票时，改选「股票收入」，按实际到账的持仓和股数登记。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/income.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 现金收入选“工资”和实际到账的工资卡。点击「加一笔」后，先看收入列表。">
+          <img th:src="@{/img/manual/guide/income.jpg}" loading="lazy" alt="现金收入选“工资”和实际到账的工资卡。点击「加一笔」后，先看收入列表。">
+        </a>
+        <figcaption>现金收入选“工资”和实际到账的工资卡。点击「加一笔」后，先看收入列表。</figcaption>
+      </figure></li>
+        <li>本月花了 2000 元。总额模式下，每位成员只填自己的本月总支出并保存，系统不会代扣某张卡。逐笔模式下，选支出账户，余额已包含这笔就取消「从余额里扣」，还没扣过才勾选。</li>
+        <li>核对本月的固定收支和账户间划转。找到工资卡，手机上先展开这一行，将银行显示的余额 26000 填入「本期余额」并保存。看到已校准后再核对下一行。</li>
+        <li>如果先抄了已含工资的余额再加收入，余额可能多出一份工资。先查收入列表，重复流水删掉多的那笔。流水只有一笔时，重新核对并保存实际余额。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/expense.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 逐笔支出可选择是否从余额里扣。">
+          <img th:src="@{/img/manual/guide/expense.jpg}" loading="lazy" alt="逐笔支出可选择是否从余额里扣。">
+        </a>
+        <figcaption>逐笔支出可选择是否从余额里扣。</figcaption>
+      </figure></li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/entry}">打开填报 ↗</a>
+        <a class="goto" th:href="@{/admin/reminders}">设置支出方式 ↗</a>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-        <div class="lane" style="border-left:3px solid var(--brass-deep)">
-          <div class="mono mb-1" style="font-size:10px;color:var(--brass-text)">人赚的 · 工资攒下来的</div>
-          <div class="amount" id="valHuman" style="color:var(--brass-text)">+¥100,000</div>
-        </div>
-        <div class="lane" style="border-left:3px solid var(--forest)">
-          <div class="mono mb-1" style="font-size:10px;color:var(--forest)">钱赚的 · 投资真正赚的</div>
-          <div class="amount" id="valMoney" style="color:var(--forest)">¥0</div>
-        </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#ch4">下一节 · 看懂净资产怎么变 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="ch4" tabindex="-1">
+      <div class="badge-req">第一个月　/　04</div>
+      <h2>看懂净资产怎么变</h2>
+      <p class="location">仪表盘 → 本期怎么变的</p>
+      <div class="practice" data-sim="split" hidden>
+        <h3>同样增加 6300 元，靠什么？</h3>
+        <div class="pick"><button type="button" data-case="normal">结余和收益</button><button type="button" data-case="loss">投资亏损</button><button type="button" data-case="base">补登存款</button></div>
+        <div class="ledger-split"><span>人赚<b></b></span><span>钱赚<b></b></span><span>开账基线<b></b></span></div>
+        <output></output>
       </div>
-      <div class="verdict on" id="dVerdict" style="background:var(--card-soft);border:1px solid var(--rule);color:var(--ink-soft)">
-        资产全靠往里存钱,投资没产生任何回报 —— 该检查配置是不是过于保守、或者钱是不是躺在活期里。
+      <ol>
+        <li>仪表盘随已入账的数据更新。先看所选账期、币种、账户筛选和待填提示。净资产等于全部资产减去负债，贷款余额只扣一次。</li>
+        <li>示例中，工资卡 26000 元、基金 6000 元、证券账户 8000 元，没有负债，合计 4 万元。上期是 33700 元，增加了 6300 元。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/kpi.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先读净资产，再看下方与上期的差。示例家庭现在有 4 万元，较上期增加 6300 元。">
+          <img th:src="@{/img/manual/guide/kpi.jpg}" loading="lazy" alt="先读净资产，再看下方与上期的差。示例家庭现在有 4 万元，较上期增加 6300 元。">
+        </a>
+        <figcaption>先读净资产，再看下方与上期的差。示例家庭现在有 4 万元，较上期增加 6300 元。</figcaption>
+      </figure></li>
+        <li>人赚是收入减支出，8000 减 2000 留下 6000 元。没有新增本金时，余下的 300 元是钱赚，也就是资产涨跌等带来的损益。</li>
+        <li>若新增了原有存款，还要看「开账基线」。净资产变化 = 人赚 + 钱赚 + 开账基线。若数字意外，先核对当期收入、支出和新账户，别急着把差额当收益。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/dashboard}">查看仪表盘 ↗</a>
       </div>
-      <p class="mono mt-3" style="font-size:10.5px;color:var(--ink-subtle);line-height:1.8">
-        公式:<b style="color:var(--ink)">净资产变化 = 人赚的 + 钱赚的 + 开账基线</b>。
-        少填收支这两个数,这个拆解就做不出来 —— 这也是「为什么要填那两个数」的答案。
-      </p>
-    </div>
-  </div>
-</section>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#ch3">下一节 · 提交本期与关账宽限 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="ch3" tabindex="-1">
+      <div class="badge-req">第一个月　/　05</div>
+      <h2>提交本期与关账宽限</h2>
+      <p class="location">填报 → 提交本期 · 管理 → 周期</p>
 
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="ch5" style="padding:40px 20px 8px">
-  <span class="ch-water">05</span>
-  <div class="ch-hd"><span class="ch-no">05</span><span class="badge-req">必修</span></div>
-  <h2 class="text-3xl font-medium mb-3">一条总原则</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">记住这句,九成「这笔钱要不要记」的问题自己就有答案。</p>
-  <a class="goto" th:href="@{/entry}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    回填报页练一遍
-  </a>
-  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
-    <div class="stage p-5" style="border-left:3px solid var(--ink-subtle)">
-      <div class="mono mb-2" style="font-size:10.5px;color:var(--ink-subtle)">不算收支</div>
-      <h4 class="font-display text-lg font-medium mb-2">钱在你自己账户之间移动</h4>
-      <p class="text-sm text-ink-soft" style="line-height:1.85">转账、买基金、卖股票、还房贷本金 —— 你没变穷也没变富,只是钱换了个地方待着。只影响各账户余额。</p>
-    </div>
-    <div class="stage p-5" style="border-left:3px solid var(--brass-deep)">
-      <div class="mono mb-2" style="font-size:10.5px;color:var(--brass-text)">算收支</div>
-      <h4 class="font-display text-lg font-medium mb-2">钱真正进出你家</h4>
-      <p class="text-sm text-ink-soft" style="line-height:1.85">工资、奖金、吃饭、房租、利息 —— 收入逐笔录(选进账账户),支出填一个总数。</p>
-    </div>
-  </div>
-  <div class="stage p-5 mt-4">
-    <div class="eyebrow mb-3">几个容易犹豫的场景</div>
-    <table class="qtable">
-      <tr><td>同一账户里买卖基金</td><td class="where">什么都不用做,月末余额自然反映</td></tr>
-      <tr><td>还房贷</td><td class="where">贷款余额减 + 现金减 · 利息自动体现</td></tr>
-      <tr><td>借钱给别人</td><td class="where">建「其他」账户记应收</td></tr>
-      <tr><td>股息 / 利息到账</td><td class="where">留在账户不用记 · 打进现金则录收入</td></tr>
-      <tr><td>补录一个已有钱的老账户</td><td class="where">直接建 · 自动识别为「开账基线」,不虚高收益</td></tr>
-      <tr><td>在已有账户里补录以前就有的持仓 / 存款</td><td class="where">账户详情 → 补录本金(加场外基金时选「以前就有、现在才补录」)· 算本金,不算这期收益</td></tr>
-      <tr><td>新开一个空账户,从别的账户转钱进去</td><td class="where">建好后在老账户那一行「↔ 划转」· 转进来的钱不算开账基线(左手倒右手,不影响收益)</td></tr>
-    </table>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-<section class="chapter" style="padding:44px 20px 4px">
-  <div class="grp reveal">
-    <div class="kicker mb-3">选修 A</div>
-    <h2 class="font-display font-medium">让录入更省力</h2>
-    <p class="gd">持仓多、手输烦的时候再看。这几项都<b class="text-ink">不影响记账正确性</b>,只是省事。</p>
-  </div>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="a1" style="padding:40px 20px 8px">
-  <span class="ch-water">A1</span>
-  <div class="ch-hd"><span class="ch-no">A1</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">AI 截图智能填报</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">基金 / 券商 App 里堆着十几支持仓、手 key 太累?截图上传即可。</p>
-  <a class="goto" th:href="@{/entry}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去填报页找「AI 截图导入」
-  </a>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">怎么用 <span class="where2">填报 → 账户行「AI 截图导入」</span></h4>
-    <p>上传持仓截图,视觉大模型识别出每支的「名称 + 市值」并自动打标,与已有持仓做左旧右新三态比对(更新 / 新增 / 卖出),扫一眼确认即入库。<b class="text-ink">只转写不算数</b>,识别不准会诚实标疑。用你自己的通义千问 key,成本几毛/月。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="a2" style="padding:40px 20px 8px">
-  <span class="ch-water">A2</span>
-  <div class="ch-hd"><span class="ch-no">A2</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">券商自动同步</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">富途 / 老虎 / 盈透 IBKR 的<b class="text-ink">只读</b>同步:自动拉持仓与账户现金,不下单、不动钱。盈透走 Flex 报表,口令本身只能取报表、做不了交易,一年换一次。</p>
-  <a class="goto" th:href="@{/admin/broker}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    先配凭据:管理 → 券商同步
-  </a>
-  <a class="goto" th:href="@{/accounts}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    再去账户页关联券商
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/a2-broker.jpg}" alt="「管理 → 券商同步」页:三家一家一列 —— 老虎填 TIGER_ID 与 RSA 私钥,富途填 OpenD 地址与端口,盈透填报表口令与查询号。只读,物理上不能下单或划转;密钥永不回显。" loading="lazy">
-    <figcaption>「管理 → 券商同步」页:三家一家一列 —— 老虎填 TIGER_ID 与 RSA 私钥,富途填 OpenD 地址与端口,盈透填报表口令与查询号(口令到期日可选,填了会提前提醒)。<b>只读</b>,物理上不能下单或划转;密钥永不回显。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">模型是 1:1 <span class="where2">账户 → 券商</span></h4>
-    <p>一个账房账户对应一个券商交易账户。有多个券商账户就各建一个账房账户分别关联。凭据在「管理 → 券商同步」里配(全家共用),关联在各账户的「券商」里做;持仓页有状态条显示同步状况。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="a3" style="padding:40px 20px 8px">
-  <span class="ch-water">A3</span>
-  <div class="ch-hd"><span class="ch-no">A3</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">富途 OpenD 网关</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">富途的同步要先在本机跑一个 OpenD 网关,向导里能下载、托管、自检。</p>
-  <a class="goto" th:href="@{/admin/broker/opend}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去 OpenD 向导(管理 → 券商同步 → 富途)
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/a3-opend.jpg}" alt="富途 OpenD 网关向导:下载、托管、自检三步走,端口只绑 127.0.0.1。" loading="lazy">
-    <figcaption>富途 OpenD 网关向导:下载、托管、自检三步走,端口只绑 127.0.0.1。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">安全边界 <span class="where2">管理 → 券商同步 → OpenD 向导</span></h4>
-    <p>只绑 127.0.0.1、密码只存 MD5、下载走白名单。配好后从持仓页状态条能看到「同步已启用 / 上次同步 / OpenD 地址」。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">还有一份逐步图文向导 <span class="where2">/help/broker-sync</span></h4>
-    <p>券商凭据怎么拿、OpenD 怎么起、连不上怎么排查 —— 站内另有一份专门的图文向导,比这里更细。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="a4" style="padding:40px 20px 8px">
-  <span class="ch-water">A4</span>
-  <div class="ch-hd"><span class="ch-no">A4</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">逐笔持仓与自动估值</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">填代码 + 份额,系统每天自动拉价估值,<b class="text-ink">连月末余额都不用手填</b>。</p>
-  <a class="goto" th:href="@{/accounts}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去账户页 → 持仓管理
-  </a>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">买入可联动扣现金 <span class="where2">持仓管理 → 添加持仓</span></h4>
-    <p>支持美股 / A 股 / 港股(新浪主 + 腾讯备)。勾「从账户现金划转买入」并填成本,自动扣掉「股数 × 成本」;卖出同理加回。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">场外基金 / 货币基金 <span class="where2">持仓管理 → 添加持仓 · 场外基金</span></h4>
-    <p>人民币的基金 / 证券 / 理财 / 现金账户里都有这个入口。输代码或名字选中,填份额(或市值,按最新净值折成份额),之后跟着刷新按<b class="text-ink">份额 × 最新净值</b>自动更新。<b class="text-ink">货币基金</b>净值不动、份额每天变,按每日万份收益自动结转,账户流水里能看到每次「持仓数量变动」。以前手填市值的基金,在持仓行点「改为按净值自动估值」就能转过来。普通基金可选填<b class="text-ink">持仓成本价</b>,持仓行显示这只的持有收益(买入以来);它不影响仪表盘和报表的收益。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">补录以前就有的钱 <span class="where2">账户详情 → 补录本金</span></h4>
-    <p>在一直在记的账户里补录一只早就买了的基金 / 股票,或一笔漏记的存款,余额这期会多出一截 —— 记一笔「补录本金」,它就和新账户开户时的余额一样算<b class="text-ink">本金</b>(开账基线),不算这期的收益,也不算收入。加场外基金时「这笔钱从哪来」直接选「以前就有、现在才补录」也行。钱是从家里别的账户转来的,记「划转」。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="a5" style="padding:40px 20px 8px">
-  <span class="ch-water">A5</span>
-  <div class="ch-hd"><span class="ch-no">A5</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">贵金属与加密</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">贵金属按<b class="text-ink">克 / 盎司</b>录;加密走三家行情源。</p>
-  <a class="goto" th:href="@{/accounts}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去账户页 → 持仓管理
-  </a>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">行情源 <span class="where2">持仓管理 → 添加持仓</span></h4>
-    <p>金银铂钯走新浪 SGE 上海价或国际现货价;加密以 Binance 为主源,CoinGecko / Coinbase 备源。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="a6" style="padding:40px 20px 8px">
-  <span class="ch-water">A6</span>
-  <div class="ch-hd"><span class="ch-no">A6</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">支出账单批量导入</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">
-    想要逐笔支出、又不想一笔笔敲:把支付宝 / 微信导出的账单传上来,一次几百笔。
-  </p>
-  <a class="goto" th:href="@{/expense/import}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去批量导入
-  </a>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">渠道要你自己选 <span class="where2">上传区</span></h4>
-    <p>支付宝和微信<b class="text-ink">二选一,我们不猜</b>。两家的导出格式长得很像,猜错会把
-       微信的「交易类型」当成消费分类填进去 —— 那个错混在几百笔里,事后极难发现。
-       文件收 <b class="text-ink">csv,或渠道发来的加密 zip</b>(带上解压密码就行)。</p>
-    <p class="mt-2" style="line-height:1.9">银行 App 大多没有 csv 导出,这条路还没接上。
-       眼下的办法:银行卡里走支付宝 / 微信的那部分,导这两家就够了。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">归类分三层,AI 只是最后一层 <span class="where2">确认页</span></h4>
-    <p>前两层是<b class="text-ink">纯本地</b>的(你之前定过的规则 + 内置词表),不联网、不花钱、立刻出结果。
-       剩下还没归上的,才有一个「<b class="text-ink">让 AI 猜这 N 笔</b>」的按钮,点不点随你。
-       点了也只转圈那一个按钮,整页照常能用,而且<b class="text-ink">你手动改过的行永远不会被覆盖</b>。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">改过一次,下次自动命中 <span class="where2">本页最下方「规则」</span></h4>
-    <p>你在确认页手动改过的行会被<b class="text-ink">记成规则</b>,下次导入同类交易自动归好。
-       规则在这一页最下面看得到,也删得掉 —— 它不是黑盒。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">导错了可以整批撤销 <span class="where2">本期已导入</span></h4>
-    <p>每一批导入都是一个整体,<b class="text-ink">可以整批撤回</b>;当初扣过余额的,撤销时会把钱加回去。
-       所以不用怕导错 —— 真要重导,先把那一批撤掉,别叠着导第二遍。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-<section class="chapter" style="padding:44px 20px 4px">
-  <div class="grp reveal">
-    <div class="kicker mb-3">选修 B</div>
-    <h2 class="font-display font-medium">看懂自己的钱</h2>
-    <p class="gd">攒够两三期数据后,这部分最有价值 —— 它回答的是「我到底赚没赚、钱都在哪」。</p>
-  </div>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="b1" style="padding:40px 20px 8px">
-  <span class="ch-water">B1</span>
-  <div class="ch-hd"><span class="ch-no">B1</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">资产打标</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">给每笔钱贴上标签,后面所有分析视角都靠它。</p>
-  <a class="goto" th:href="@{/lens/tags}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去资产打标
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/b1-tags.jpg}" alt="资产打标:逐个账户 / 持仓贴风险、大类、行业、用途、地域标签,支持 AI 批量推荐。" loading="lazy">
-    <figcaption>资产打标:逐个账户 / 持仓贴风险、大类、行业、用途、地域标签,支持 AI 批量推荐。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">不打标会怎样 <span class="where2">资产透视 → 资产打标</span></h4>
-    <p>不打标的资产在分析里会显示成一大块<b class="text-ink">「未分类」</b>,风险视图直接失真(演示数据里就占了 59.7%)。支持 AI 推荐打标,一次批量处理。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="b2" style="padding:40px 20px 8px">
-  <span class="ch-water">B2</span>
-  <div class="ch-hd"><span class="ch-no">B2</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">基金穿透</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">公募基金拆成背后真实的「股 / 债 / 现金 + 申万行业」。</p>
-  <a class="goto" th:href="@{/lens/tags}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去打标页做穿透
-  </a>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">为什么要穿透 <span class="where2">资产打标 → 穿透</span></h4>
-    <p>不穿透的话,一支行业主题基金在「行业」维度只是一个「基金」单标签,看不出真实敞口。穿透后行业分布是真实的。只用公开代码查、<b class="text-ink">金额不出服务器</b>;理财类查不到会诚实标「未穿透」。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="b3" style="padding:40px 20px 8px">
-  <span class="ch-water">B3</span>
-  <div class="ch-hd"><span class="ch-no">B3</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">资产透视:从全貌钻到具体一笔</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">10 个维度 × 7 个指标 × 10 块预设看板。四个组件分工不同,下面的演示专门讲清它们怎么配合 —— 这是最多人卡住的地方。</p>
-  <a class="goto" th:href="@{/lens}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去资产透视
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/b3-lens.jpg}" alt="「风险总览」看板的旭日图:内圈风险等级、外圈资产类型。右上换维度、圆心换指标。" loading="lazy">
-    <figcaption>「风险总览」看板的旭日图:内圈风险等级、外圈资产类型。右上换维度、圆心换指标。</figcaption>
-  </figure>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-<!-- ══ 演示 B · 下钻三步 ══ -->
-<section class="chapter" style="padding:34px 20px 56px">
-  <div class="stage reveal">
-    <div class="stage-hd">
-      <div>
-        <div class="eyebrow">演 示 B</div>
-        <h3 class="text-lg font-medium mt-0.5">从「全家高风险占多少」钻到「具体是哪一笔」</h3>
+      <ol>
+        <li>在填报页看本期总进度，每位成员核对自己负责的账户、收支和固定项。都核实后点底部「我已记账完毕」。应填账户完成、全员提交后可自动关账。</li>
+        <li>在「管理 → 周期 → 账期什么时候关」选节奏。默认 T+0，月末结束后关账。T+2 或 T+5 留出补录时间。手动模式也有最晚期限，具体日期看周期列表。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/rhythm.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 月初才拿到上月完整账单时，先选宽限天数，再点「保存关账节奏」。">
+          <img th:src="@{/img/manual/guide/rhythm.jpg}" loading="lazy" alt="月初才拿到上月完整账单时，先选宽限天数，再点「保存关账节奏」。">
+        </a>
+        <figcaption>月初才拿到上月完整账单时，先选宽限天数，再点「保存关账节奏」。</figcaption>
+      </figure></li>
+        <li>宽限期间，上月和本月可同时开放。上月账单切到上月补记，今天的持仓刷新记在进行期。关账后去报表看定稿结果，月中看仪表盘即可。</li>
+        <li>已关账要更正，先备份，在周期列表写理由并点「重新打开」，更正后重新核对后续余额。管理页「关闭账期」会代填未完成项并代签，日常提交请走填报页。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/submit.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 只在本期账目核对无误后提交。">
+          <img th:src="@{/img/manual/guide/submit.jpg}" loading="lazy" alt="只在本期账目核对无误后提交。">
+        </a>
+        <figcaption>只在本期账目核对无误后提交。</figcaption>
+      </figure></li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/periods}">管理周期 ↗</a>
+        <a class="goto" th:href="@{/entry}">回填报核对 ↗</a>
       </div>
-      <div class="steps">
-        <button class="pip on" data-step="1">1 · 看全貌</button>
-        <button class="pip" data-step="2">2 · 点内环下钻</button>
-        <button class="pip" data-step="3">3 · 点格子看明细</button>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#ch5">下一节 · 划转、补录与更正 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="ch5" tabindex="-1">
+      <div class="badge-req">第一个月　/　06</div>
+      <h2>划转、补录与更正</h2>
+      <p class="location">填报 → 账户行 · 账户 → 账户详情</p>
+
+      <ol>
+        <li>自己两张卡之间搬钱，在转出账户行选「账户间划转」，选收款账户并核对两边金额。跨币种时，转出填实付，转入填实收。家庭总收入和总支出都不会因此增加。</li>
+        <li>新建基金账户，里面的 5000 元全部来自已登记的工资卡，就记这笔划转。转进来的钱不算开账基线。第一次登记原本就有的余额，才作为开账起点。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/balance.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 工资卡的本期余额填银行实有金额。展开账户行，可查看收支、划转和差额。">
+          <img th:src="@{/img/manual/guide/balance.jpg}" loading="lazy" alt="工资卡的本期余额填银行实有金额。展开账户行，可查看收支、划转和差额。">
+        </a>
+        <figcaption>工资卡的本期余额填银行实有金额。展开账户行，可查看收支、划转和差额。</figcaption>
+      </figure></li>
+        <li>已经在记的账户，今天才把以前的存款算进余额时，先核实实际余额，再到「账户 → 点账户名 → 补录本金」记差额。它解释余额增加的原因，不再加一遍钱。账户首期不用补录本金。</li>
+        <li>补记历史时，若当时余额已含这笔，选「算进去了」。只有这期和后续月份都漏了同一笔才选「没算进去」。删除出错的流水后核对原账户和后续月份，原来仅记流水的支出不会退钱。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/entry}">核对账户流水 ↗</a>
+        <a class="goto" th:href="@{/accounts}">查账户详情 ↗</a>
       </div>
-    </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#fixed">下一节 · 固定收支与每月还款 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="fixed" tabindex="-1">
+      <div class="badge-opt">日常填报　/　07</div>
+      <h2>固定收支与每月还款</h2>
+      <p class="location">填报 → 固定收支 → 加一条</p>
 
-    <div class="panelwrap">
-      <!-- 左:旭日 -->
-      <div>
-        <div class="eyebrow mb-2">旭日下钻</div>
-        <svg viewBox="0 0 200 200" style="width:100%;max-width:250px">
-          <!-- 外环 · 资产类型 -->
-          <g fill="none" stroke-width="22" transform="rotate(-90 100 100)">
-            <circle class="seg outer" data-risk="high" cx="100" cy="100" r="78" stroke="#C9B79A"
-                    stroke-dasharray="85 405" stroke-dashoffset="0"></circle>
-            <circle class="seg outer" data-risk="high" cx="100" cy="100" r="78" stroke="#BFA9B4"
-                    stroke-dasharray="74 416" stroke-dashoffset="-85"></circle>
-            <circle class="seg outer" data-risk="other" cx="100" cy="100" r="78" stroke="#A9B6C2"
-                    stroke-dasharray="211 279" stroke-dashoffset="-159"></circle>
-            <circle class="seg outer" data-risk="other" cx="100" cy="100" r="78" stroke="#B9C8AE"
-                    stroke-dasharray="120 370" stroke-dashoffset="-370"></circle>
-          </g>
-          <!-- 内环 · 风险 -->
-          <g fill="none" stroke-width="26" transform="rotate(-90 100 100)">
-            <circle class="seg inner" id="segHigh" data-risk="high" cx="100" cy="100" r="52" stroke="#8A5A3C"
-                    stroke-dasharray="113 214" stroke-dashoffset="0"></circle>
-            <circle class="seg inner" data-risk="other" cx="100" cy="100" r="52" stroke="#8B8378"
-                    stroke-dasharray="195 132" stroke-dashoffset="-113"></circle>
-            <circle class="seg inner" data-risk="other" cx="100" cy="100" r="52" stroke="#B9A96F"
-                    stroke-dasharray="19 308" stroke-dashoffset="-308"></circle>
-          </g>
-          <text x="100" y="97" text-anchor="middle" class="mono" style="font-size:8px;fill:var(--ink-subtle)">合计</text>
-          <text x="100" y="109" text-anchor="middle" class="mono" style="font-size:7px;fill:var(--brass-text)">点换指标</text>
-        </svg>
-        <p class="mono mt-2" style="font-size:10px;color:var(--ink-subtle);line-height:1.7">
-          内环 = 风险等级 · 外环 = 资产类型<br>
-          <span id="sunHint">高风险 34.5% · 未分类 59.7%</span>
-        </p>
+      <ol>
+        <li>工资、网费、月供或保费每期重复时，选种类、收付款账户、金额或计算方式、到期日和起始月份。保存后回填报页，展开「固定收支」查看待确认项。</li>
+        <li>到日子核对实际金额再确认。已导入同一笔时，确认匹配后点「就是它」。这月没发生选「这期没有」。记错时在已处理项里撤销，再复核余额。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/demo.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 每月网费到期后先核对金额，再选「确认」或「这期没有」。">
+          <img th:src="@{/img/manual/guide/demo.jpg}" loading="lazy" alt="每月网费到期后先核对金额，再选「确认」或「这期没有」。">
+        </a>
+        <figcaption>每月网费到期后先核对金额，再选「确认」或「这期没有」。</figcaption>
+      </figure></li>
+        <li>贷款先录上期欠款，选择「设成固定还款」或「不设，每月自己填」。按两期差值只能估本金。要拆本金和利息，可填年利率并按月供计算。刚确认过本期余额时，新设置从下期开始。</li>
+        <li>逐笔模式下，月供从付款账户记还贷和适用利息，再核对剩余贷款。总额模式下把固定支出和月供计入自己的总数，另核对欠款。信用卡还账单和交储蓄型保费走划转。</li>
+        <li>长期金额变更用「改」，结束后停用。已确认的历史记录保留。若本期贷款余额已手动修改，核对提示，避免再次冲减。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/fixed-flows}">管理固定收支 ↗</a>
+        <a class="goto" th:href="@{/admin/fixed-flows/new}">加一条 ↗</a>
       </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#remind">下一节 · 选总额或逐笔，设提醒 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="remind" tabindex="-1">
+      <div class="badge-opt">日常填报　/　08</div>
+      <h2>选总额或逐笔，设提醒</h2>
+      <p class="location">管理 → 提醒 → 支出录入方式</p>
 
-      <!-- 右:筛选 + 透视 + 抽屉 -->
-      <div>
-        <div class="mb-3" style="min-height:26px">
-          <span class="chip" id="chip1">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18"/></svg>
-            风险 = 高风险
-          </span>
-        </div>
-        <div class="eyebrow mb-2">交叉透视 · 行 = 主理人 &nbsp;列 = 行业</div>
-        <table class="demo" id="tblB">
-          <thead><tr><th>主理人 \ 行业</th><th>半导体</th><th>消费</th><th>金融</th></tr></thead>
-          <tbody>
-            <tr><td>迪娃</td><td class="cell">¥182,400</td><td class="cell">¥61,200</td><td class="cell">¥24,000</td></tr>
-            <tr><td>配偶</td><td class="cell" id="cellHot">¥413,700</td><td class="cell">¥38,500</td><td class="cell">—</td></tr>
-            <tr><td>共同</td><td class="cell">—</td><td class="cell">¥12,000</td><td class="cell">¥9,800</td></tr>
-          </tbody>
-        </table>
-        <p class="mono mt-2" style="font-size:10px;color:var(--ink-subtle)">
-          热力 = 值相对深浅 · 指标可多选(总资产 / 占比 / 累计收益率…)
-        </p>
-
-        <div class="drawer" id="drawerB">
-          <div class="flex items-baseline justify-between mb-2">
-            <div class="eyebrow">明细 POSITIONS</div>
-            <span class="mono" style="font-size:10px;color:var(--brass-text)">配偶 × 半导体 · 3 笔头寸</span>
-          </div>
-          <div class="pos">
-            <div><b class="text-sm">中芯国际</b> <span class="tag">持仓</span>
-              <div class="mono" style="font-size:10px;color:var(--ink-subtle)">富途证券-港美股 · 富途 · 半导体</div></div>
-            <div class="text-right"><div class="mono text-sm">¥228,900</div>
-              <span class="mono" style="font-size:10px;color:var(--brass-text)">账户详情 →</span></div>
-          </div>
-          <div class="pos">
-            <div><b class="text-sm">台积电 ADR</b> <span class="tag">持仓</span>
-              <div class="mono" style="font-size:10px;color:var(--ink-subtle)">富途证券-港美股 · 富途 · 半导体</div></div>
-            <div class="text-right"><div class="mono text-sm">¥141,300</div>
-              <span class="mono" style="font-size:10px;color:var(--brass-text)">账户详情 →</span></div>
-          </div>
-          <div class="pos">
-            <div><b class="text-sm">半导体 ETF</b> <span class="tag">持仓</span>
-              <div class="mono" style="font-size:10px;color:var(--ink-subtle)">蚂蚁财富-基金 · 支付宝 · 半导体(穿透)</div></div>
-            <div class="text-right"><div class="mono text-sm">¥43,500</div>
-              <span class="mono" style="font-size:10px;color:var(--brass-text)">账户详情 →</span></div>
-          </div>
-        </div>
+      <ol>
+        <li>只想知道存下多少，就选「总额」。想看餐饮占比或导入账单，就选「逐笔」，再回填报页找批量导入。建议一家人在月初一起决定。</li>
+        <li>切换不会删除已有记录，两种数字不会相加。同月两套数据都有时，逐笔模式优先看明细，总额模式看手填总数。不要只录一笔明细就拿它代表全月。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/mode.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 支出录入方式全家共用，选好后点「保存方式」。">
+          <img th:src="@{/img/manual/guide/mode.jpg}" loading="lazy" alt="支出录入方式全家共用，选好后点「保存方式」。">
+        </a>
+        <figcaption>支出录入方式全家共用，选好后点「保存方式」。</figcaption>
+      </figure></li>
+        <li>在同一页选择填报模板，核对提醒时间。短信需另配服务和接收人，先征得家人同意，再用测试发送并在审计中确认。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/reminders}">设置填报方式 ↗</a>
       </div>
-    </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#cats">下一节 · 支出分类与一次性开销 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="cats" tabindex="-1">
+      <div class="badge-opt">日常填报　/　09</div>
+      <h2>支出分类与一次性开销</h2>
+      <p class="location">填报 → 支出 → 管理分类</p>
 
-    <div class="rule"></div>
-    <div class="p-5">
-      <p class="text-sm text-ink-soft" style="line-height:1.85">
-        <b class="text-ink">这条路径最容易卡住的一点</b>:明细抽屉<b class="text-ink">只能从交叉透视的格子点开</b> ——
-        旭日负责缩小范围,透视负责定位,抽屉才落到具体持仓。很多人在旭日上反复点,以为哪里能看到明细。
-      </p>
-      <p class="text-sm mt-3" style="line-height:1.85;color:var(--brass-text)">
-        走完这一路,你得到的结论形如:「我家高风险资产占 34.5%,其中大头在配偶名下的半导体,
-        具体是富途账户那 3 支,累计收益率 −12%。」
-      </p>
-    </div>
-  </div>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="b4" style="padding:40px 20px 8px">
-  <span class="ch-water">B4</span>
-  <div class="ch-hd"><span class="ch-no">B4</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">归因复盘</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">这个月净资产的变化,到底是谁造成的。</p>
-  <a class="goto" th:href="@{/dashboard}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去仪表盘 → 归因复盘
-  </a>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">和「人赚 vs 钱赚」互补 <span class="where2">仪表盘 → 归因复盘</span></h4>
-    <p>归因回答「变化<b class="text-ink">从哪来</b>」(哪个账户 / 谁 / 哪个平台),人赚钱赚回答「变化<b class="text-ink">是什么性质</b>」(攒的还是赚的)。两个一起看才完整。可切五个视角,带 12 期趋势。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="b5" style="padding:40px 20px 8px">
-  <span class="ch-water">B5</span>
-  <div class="ch-hd"><span class="ch-no">B5</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">收益与基准</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">两个收益率口径要分清,别混着看。</p>
-  <a class="goto" th:href="@{/reports}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去报表 → 收益概览
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/b5-accounts.jpg}" alt="账户级收益 vs 基准:逐个账户对标其产品类目的长期基准,给出跑赢 / 跑输多少个百分点。" loading="lazy">
-    <figcaption>账户级收益 vs 基准:逐个账户对标其产品类目的长期基准,给出跑赢 / 跑输多少个百分点。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">含收入 vs 剔收入 <span class="where2">报表 → 收益概览</span></h4>
-    <p><b class="text-ink">家庭 XIRR(含收入)</b>是资金加权,把工资也当投入;<b class="text-ink">资产年化 TWR(剔收入)</b>剔除工资,纯看钱替你赚的能力。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">基准怎么比 <span class="where2">账户级收益 vs 基准</span></h4>
-    <p>基准来自产品类目的长期年化,可在管理页微调。<b class="text-ink">不满 12 期时基准会按窗口折算</b>再比较,不会拿年化硬套三个月的收益。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="b6" style="padding:40px 20px 8px">
-  <span class="ch-water">B6</span>
-  <div class="ch-hd"><span class="ch-no">B6</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">财富水位</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">扣掉通胀和社会财富增长,你到底有没有变富。</p>
-  <a class="goto" th:href="@{/reports}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去报表 → 财富水位
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/b6-wealth.jpg}" alt="财富水位:净资产曲线叠 CPI 购买力线与 M2 社会财富线。" loading="lazy">
-    <figcaption>财富水位:净资产曲线叠 CPI 购买力线与 M2 社会财富线。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">两条参照线 <span class="where2">报表 → 财富水位</span></h4>
-    <p><b class="text-ink">CPI 购买力线</b> —— 你的钱还买得起当年同样的生活吗;<b class="text-ink">M2 社会财富线</b> —— 你在社会财富里的位置是升还是降。名义涨 8% 但跑输 M2,意味着相对位置其实在退。历史底座 1990–2025。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="b7" style="padding:40px 20px 8px">
-  <span class="ch-water">B7</span>
-  <div class="ch-hd"><span class="ch-no">B7</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">储蓄能力</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">你每月到底能攒下多少,这块全靠你填的那两侧收支。</p>
-  <a class="goto" th:href="@{/reports}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去报表 → 储蓄能力
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/b7-savings.jpg}" alt="储蓄能力:月均收入 / 月均支出 / 储蓄率 / 月储蓄能力 / 已填月份。" loading="lazy">
-    <figcaption>储蓄能力:月均收入 / 月均支出 / 储蓄率 / 月储蓄能力 / 已填月份。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">没填的月不参与计算 <span class="where2">报表 → 储蓄能力</span></h4>
-    <p>月均收入 / 月均支出 / 储蓄率 / 月储蓄能力(近 6 期中位数)/ 已填月份 N/12,外加近 12 期收支双柱图。<b class="text-ink">没填的月份画灰柱且不参与中位数计算</b>,免得空月份把结论带偏。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-  <div class="chapter"><div class="rule"></div></div>
-
-  <section class="chapter ch" id="b8" style="padding:40px 20px 8px">
-    <span class="ch-water">B8</span>
-    <div class="ch-hd"><span class="ch-no">B8</span><span class="badge-opt">选修</span></div>
-    <h2 class="text-3xl font-medium mb-3">支出分析</h2>
-    <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">
-      报表里的「钱花在哪了」回答三个问题:<b class="text-ink">钱花在哪、这个月为什么变了、这些钱砍不砍得掉</b>。
-      这一章<b class="text-ink">不给好坏评价</b> —— 花钱没有对错,只有可压缩空间大小。
-    </p>
-    <a class="goto" th:href="@{/reports}">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-           stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      去报表 → 钱花在哪了
-    </a>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">先切到逐笔录入 <span class="where2">管理 → 提醒与模板</span></h4>
-      <p>这一整章只在<b class="text-ink">逐笔</b>模式下出现 —— 总额模式只有一个总数,没有构成可言,
-         硬塞一个空图比不显示更糟。切换<b class="text-ink">不动任何已录数据</b>,想回去随时回去。
-         嫌一笔笔敲太慢,看<b class="text-ink">选修 A6</b> 的账单批量导入。</p>
-      <a class="goto" th:href="@{/admin/reminders}">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-             stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        去切换支出录入方式
-      </a>
-    </div>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">两层,不是两块 <span class="where2">报表 → 钱花在哪了</span></h4>
-      <p><b class="text-ink">第一层按资金性质</b> —— 日常开支 / 还贷 / 利息 / 给亲属。这一层的合计<b class="text-ink">就是家庭支出总额</b>。<br>
-         <b class="text-ink">第二层展开其中的「日常开支」</b>,按你自己维护的消费分类看:餐饮多少、交通多少。</p>
-      <p class="mt-2" style="line-height:1.9">两层各自都能切<b class="text-ink">按类目 / 按账户 / 按成员</b>三个维度,
-         窗口跟随上方趋势区(本期 / 近 6 期 / 近 12 期),<b class="text-ink">点任意一格能展开那一格的逐笔明细</b>。</p>
-    </div>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">这些钱砍得掉吗 <span class="where2">三分条</span></h4>
-      <p>日常开支再按<b class="text-ink">「少了它日子过不过得下去」</b>拆成三段:</p>
-      <ul style="margin:.5rem 0 .25rem 1.1rem;line-height:1.9">
-        <li><b class="text-ink">刚性</b> —— 过不下去的:房贷物业、水电、学费、看病。</li>
-        <li><b class="text-ink">弹性</b> —— 难受但能过的。</li>
-        <li><b class="text-ink">一次性</b> —— 这个月有、下个月没有的。</li>
-      </ul>
-      <p class="mt-2" style="line-height:1.9">性质是<b class="text-ink">消费分类的属性</b>,在类目页一屏改完,
-         改完<b class="text-ink">立即对全部历史生效</b>,不回写任何一行流水。
-         单独某一笔要破例(刚性类目里买了台一次性的东西),在录入时勾<b class="text-ink">「这笔是一次性的」</b>,逐笔的勾优先。</p>
-      <a class="goto" th:href="@{/expense/categories}">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-             stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        去设置类目性质
-      </a>
-    </div>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">常态月均:剔掉一次性之后的那个数 <span class="where2">三分块下方</span></h4>
-      <p><b class="text-ink">月均支出</b>把买冰箱那个月也算了进去,所以它总是偏高。
-         <b class="text-ink">常态月均</b>剔掉一次性的部分,更接近「日子的基本开销」——
-         算应急储备够撑几个月时,后面这个数才是你想要的。旁边写着这次剔除了几笔,点得开看是哪几笔。</p>
-    </div>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">这个月为什么变了 <span class="where2">归因瀑布</span></h4>
-      <p>把两期支出的差额<b class="text-ink">摊到类目上</b>,一眼看出是谁在推动。
-         读它的时候记住:<b class="text-ink">金额差是主信息,变化率是次信息</b> ——
-         「旅游多了一笔」比「餐饮涨了 100%」更值得看。</p>
-    </div>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">不想等关账,仪表盘上有一份即时的 <span class="where2">仪表盘</span></h4>
-      <p>报表这一章锚的是<b class="text-ink">最近已关账</b>的那一期;仪表盘上那块「本月支出 · 砍得掉吗」是
-         <b class="text-ink">本月至今</b>,不用等关账。两处的窗口和基数都写在标题旁边 ——
-         它们差着一个数量级,<b class="text-ink">别拿这边的百分比去乘那边的金额</b>。</p>
-    </div>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">看不懂的数字,点它旁边的 ⓘ <span class="where2">每个算出来的指标</span></h4>
-      <p>刚性占比、常态月均、本期支出、比上期……每一个都带 ⓘ,写清<b class="text-ink">它是怎么算的、基数是什么、窗口是哪一段</b>。
-         百分比一律把基数写在脸上,不用点开也能看见。</p>
-    </div>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">只填了总数的月份会如实标出来 <span class="where2">段首提示</span></h4>
-      <p>那些月份<b class="text-ink">不在构成里</b>(没有逐笔就拆不出构成),但它们的支出仍然照总额参与
-         储蓄率与人赚的计算 —— 不隐藏、不假装没有。落在<b class="text-ink">已归档账户</b>上的历史支出同理:
-         不计入构成,但会明确告诉你有多少笔。</p>
-    </div>
-    <div class="lesson reveal">
-      <h4 class="font-display font-medium">整章可以关掉 <span class="where2">管理 → 计算口径</span></h4>
-      <p>不想要这套分析,一个开关关掉整章。关掉之后<b class="text-ink">别处引用「常态月均」的地方也一起消失</b>,
-         不会留下半开状态。</p>
-    </div>
-    <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-  </section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<!--/* v1.27 · issue #23 · 分析范围 / 分析模板 / 分析偏好 */-->
-<section class="chapter ch" id="b9" style="padding:40px 20px 8px">
-  <span class="ch-water">B9</span>
-  <div class="ch-hd"><span class="ch-no">B9</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">只分析你想管的那部分钱</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">一套自住房占了家里九成,体检就永远在说「房产过半」、AI 永远建议「降低房产占比」——
-     可那套房你短期根本不打算动。这一节讲怎么让体检和 AI 只看调得动的那部分,<b class="text-ink">而净资产一分不少</b>。</p>
-  <a class="goto" th:href="@{/admin/analysis}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去管理 → 分析设置
-  </a>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">标一次,之后不用管 <span class="where2">账户 → 编辑 → 不参与配置分析</span></h4>
-    <p>任何类型都能标(车在「其他」里)。标了之后,体检的资产配置 / 风险敞口、「值得做的事」、报表配置锚对照、三个配置类 AI
-       都不再算它;<b class="text-ink">净资产、总资产、收益、流动性、报表快照、导出、目标照常算它</b>。
-       最快的入口是体检里那张「房产占总资产 X%,已过半」的卡 —— 按钮直接带你到那套房的勾选项。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">三个分析范围 <span class="where2">资产体检 · 报表配置锚</span></h4>
-    <p><b class="text-ink">全部资产</b>(原来的样子)· <b class="text-ink">可调整的资产</b>(去掉你标的)·
-       <b class="text-ink">金融资产</b>(去掉房产类、其他类)。只出现和「全部资产」有区别的选项;每个选项下写着拿掉了谁、占多少。
-       页面上点一下是临时切换(记在网址上,不改家里的默认),想一直这样就点「设为家里的默认」。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">AI 的角度:挑个模板就行 <span class="where2">体检 · AI 分析区顶部</span></h4>
-    <p>内置五个:综合体检(默认)· 稳健守护 · 积极增长 · 投资组合体检 · 负债与现金流。模板<b class="text-ink">只改 AI 怎么说,不改任何数字、不改规则卡片</b>。
-       觉得不对路,点「基于它定制」改几个选项(侧重、立场),想写细的展开「高级」写补充要求;存完回到体检,用新模板当场重跑。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">家里的忌讳写成分析偏好 <span class="where2">分析设置 ⑤ · 超级 Agent 对话里点「记住」</span></h4>
-    <p>比如「房子是自住的,别建议卖」「我们偏保守」。所有给分析或建议的 AI 都会读到;它<b class="text-ink">改不了数字</b> ——
-       真想让某个资产不进分母,用上面的标记。会原样发给你配置的大模型,别写账号、身份证这类信息。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">配置锚不再拿「没有的」去比 <span class="where2">报表 → 当前配置 vs 模板</span></h4>
-    <p>范围里没有房产(或保险)时,这一桶不参与对照,其余目标按原比例放大到 100,当场写明怎么放大的;「其他」类(车等)单独一行,不算进投资。
-       想自己定一套目标,选「自定义」去填四个数(合计必须 100)。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">AI 到底收到了什么:点 <span class="font-mono">&gt;_</span> <span class="where2">每张 AI 结果卡片的右上角</span></h4>
-    <p>体检、报表调仓、复盘、透视、目标、超级 Agent 的 AI 结果旁都有一个「<span class="font-mono">&gt;_</span> 查看 prompt」:点开是一个终端,<b>逐字</b>显示那一次发给 AI 的内容 ——
-       上面几段设置(范围、模板、偏好)带进去的段落会标出来,改完设置可以亲眼看到 AI 真的收到了。
-       发出去之前,成员名和账户名换成了「成员A」「账户A」这样的代号(对照表只在面板里给你看);不想看到这个图标,在 管理 → AI 接入 关掉。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-
-<div class="chapter"><div class="rule"></div></div>
-<section class="chapter" style="padding:44px 20px 4px">
-  <div class="grp reveal">
-    <div class="kicker mb-3">选修 C</div>
-    <h2 class="font-display font-medium">规划与决策</h2>
-    <p class="gd">把数据变成决定:该怎么调、离目标多远、要不要提前还贷。</p>
-  </div>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="c1" style="padding:40px 20px 8px">
-  <span class="ch-water">C1</span>
-  <div class="ch-hd"><span class="ch-no">C1</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">资产体检</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">配置 / 风险 / 流动性 / 收益 四个维度的诊断。</p>
-  <a class="goto" th:href="@{/checkup}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去资产体检
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/c1-checkup.jpg}" alt="家庭体检 KPI:净资产 / 总资产 / 总负债 / 家庭年化 / 紧急储备等。" loading="lazy">
-    <figcaption>家庭体检 KPI:净资产 / 总资产 / 总负债 / 家庭年化 / 紧急储备等。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">可下钻到单账户 <span class="where2">资产体检 → 点账户列表行</span></h4>
-    <p>四维诊断给规则型结论,点账户行可下钻到<b class="text-ink">单账户体检</b>。可接 AI 出解读 —— 所有数字都是工程算好的,AI 只负责解释,<b class="text-ink">不荐产品、不预测涨跌</b>。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="c2" style="padding:40px 20px 8px">
-  <span class="ch-water">C2</span>
-  <div class="ch-hd"><span class="ch-no">C2</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">配置对照与调仓建议</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">先定目标配置,再看偏离,最后拿到具体动作。</p>
-  <a class="goto" th:href="@{/reports}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去报表 → 资产配置对照
-  </a>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">从偏离到动作 <span class="where2">报表 → 配置对照 / 调仓建议</span></h4>
-    <p>在管理页设定各大类的目标占比(配置锚),报表里显示现状与目标的偏离。往下是 AI 给的具体动作「从 X 调 ¥N 到 Y」,可采纳成计划并逐条核销。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="c3" style="padding:40px 20px 8px">
-  <span class="ch-water">C3</span>
-  <div class="ch-hd"><span class="ch-no">C3</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">财务目标</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">三个预设 + 自定义,每个目标都给三情景预测。</p>
-  <a class="goto" th:href="@{/goals}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去设定财务目标
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/c3-goals.jpg}" alt="目标页:每个目标一条进度带,含三情景预测与落后判定。" loading="lazy">
-    <figcaption>目标页:每个目标一条进度带,含三情景预测与落后判定。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">三个预设 <span class="where2">目标 → 新建</span></h4>
-    <p><b class="text-ink">FIRE 退休</b>(通胀现值 + 4% 提取率,目标支出可自适应近月真实支出)、<b class="text-ink">子女教育</b>、<b class="text-ink">应急储备</b>。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">自定义目标 <span class="where2">目标 → 自定义</span></h4>
-    <p>可挂在净投入 / 储蓄率 / 应急月数 / 资产年化等指标上,设定阈值与期限。每个目标给乐观 / 中性 / 悲观三情景预测和进度落后判定。</p>
-  </div>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/c3-goals-new.jpg}" alt="新建目标:三个预设(退休 / 教育 / 应急)+ 自定义,填完即出三情景预测。" loading="lazy">
-    <figcaption>新建目标:三个预设(退休 / 教育 / 应急)+ 自定义,填完即出三情景预测。</figcaption>
-  </figure>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="c4" style="padding:40px 20px 8px">
-  <span class="ch-water">C4</span>
-  <div class="ch-hd"><span class="ch-no">C4</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">提前还贷决策器</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">该不该提前还房贷,用 18 年 NPV 视角算给你看。</p>
-  <a class="goto" th:href="@{/reports/refinance}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去打开决策器
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/c4-refinance.jpg}" alt="提前还贷决策器:把省下的利息与这笔钱投资的预期收益放在一起比。" loading="lazy">
-    <figcaption>提前还贷决策器:把省下的利息与这笔钱投资的预期收益放在一起比。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">怎么判 <span class="where2">报表 → 提前还贷</span></h4>
-    <p>把「提前还贷省下的利息」和「这笔钱拿去投资的预期收益」按 18 年净现值放在一起比较,而不是只看利率高低。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-<section class="chapter" style="padding:44px 20px 4px">
-  <div class="grp reveal">
-    <div class="kicker mb-3">选修 D</div>
-    <h2 class="font-display font-medium">进阶与维护</h2>
-    <p class="gd">多币种、口径微调、提醒与备份。</p>
-  </div>
-</section>
-
-<div class="chapter"><div class="rule"></div></div>
-
-<section class="chapter ch" id="d1" style="padding:40px 20px 8px">
-  <span class="ch-water">D1</span>
-  <div class="ch-hd"><span class="ch-no">D1</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">多币种</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">本位币定家庭主币,视图币种只是<b class="text-ink">显示镜头</b> —— 切换它不会改变你的钱,只改变用哪种货币来看。</p>
-  <a class="goto" th:href="@{/admin/fx}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去汇率维护
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/d1-fx.jpg}" alt="汇率维护:自动拉取,也可手工覆盖某一期的汇率。" loading="lazy">
-    <figcaption>汇率维护:自动拉取,也可手工覆盖某一期的汇率。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">切币种时什么变、什么不变 <span class="where2">页面右上角币种切换</span></h4>
-    <p><b class="text-ink">金额</b>按汇率缩放;<b class="text-ink">比值类指标(收益率 / 储蓄率 / 紧急储备月数 / 负债率)三种币种下完全相等</b>。这是硬约束 —— 历史上这块漏过三次,现在有属性级守护遍历所有比值 KPI 逐一比对。下面的演示可以自己点着试。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">汇率从哪来 <span class="where2">管理 → 汇率维护</span></h4>
-    <p>每月自动拉取,失败时可手工覆盖某一期。多币种账户按「单一镜头」换算 —— 同一账户在所有账期用同一组汇率,避免跨期差额不缩放。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">账户币种怎么定 <span class="where2">账户 → 编辑</span></h4>
-    <p>账户建的时候选 CNY / USD / HKD。港美股账户建议按券商实际记账币种来,系统会自动折算进家庭本位币。</p>
-  </div>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
-<!-- ══ 演示 C · 币种是「显示镜头」:金额缩放,比值不变 ══ -->
-<section class="chapter" style="padding:6px 20px 34px">
-  <div class="stage reveal">
-    <div class="stage-hd">
-      <div>
-        <div class="eyebrow">演 示 C</div>
-        <h3 class="text-lg font-medium mt-0.5">切换币种时,什么会变、什么不该变</h3>
+      <ol>
+        <li>先分资金性质。吃饭用日常开支，月供本金用还贷，利息用利息支出。内置性质在「管理 → 现金流类别」只读查看。</li>
+        <li>再给日常开支选消费分类，例如餐饮。没有类目时点「建几个支出类目」选择起步包，已有类目点「新建类目」。未分类也计入支出总数。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/categories.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 第一次建分类时，可以从页面提供的起步包选一套，再按家庭习惯调整。">
+          <img th:src="@{/img/manual/guide/categories.jpg}" loading="lazy" alt="第一次建分类时，可以从页面提供的起步包选一套，再按家庭习惯调整。">
+        </a>
+        <figcaption>第一次建分类时，可以从页面提供的起步包选一套，再按家庭习惯调整。</figcaption>
+      </figure></li>
+        <li>设置刚性或弹性会影响历史分类分析。只想把这一次购买冰箱排除在常态开销外，在这笔上勾一次性。删类目前，先看受影响的记录并确认迁往哪个类目。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/expense/categories}">管理支出类目 ↗</a>
+        <a class="goto" th:href="@{/admin/cash-flow-categories}">现金流类别 ↗</a>
       </div>
-      <div class="steps">
-        <button class="ccybtn on" data-ccy="CNY">CNY</button>
-        <button class="ccybtn" data-ccy="USD">USD</button>
-        <button class="ccybtn" data-ccy="HKD">HKD</button>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#a6">下一节 · 导入微信或支付宝账单 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="a6" tabindex="-1">
+      <div class="badge-opt">日常填报　/　10</div>
+      <h2>导入微信或支付宝账单</h2>
+      <p class="location">填报 → 支出 → 批量导入</p>
+
+      <ol>
+        <li>先切到逐笔并建立消费分类。按导入页对应渠道的说明导出账单，选择账期和渠道，上传 CSV 或支持的 ZIP。先看识别到的笔数，不急着确认。</li>
+        <li>检查每一组的分类和付款账户，尤其是兜底账户、退款、不建议录入和已存在的交易。转账、还信用卡不要再当消费。没有交易号的行需手工查重。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/bill.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 没有类目时先去建类目。再回到导入页，核对标题中的月份。">
+          <img th:src="@{/img/manual/guide/bill.jpg}" loading="lazy" alt="没有类目时先去建类目。再回到导入页，核对标题中的月份。">
+        </a>
+        <figcaption>没有类目时先去建类目。再回到导入页，核对标题中的月份。</figcaption>
+      </figure></li>
+        <li>余额已核过就保留默认的“不扣余额”。仍需联动时先确认各行账户，再选择扣款。核对勾选笔数和合计，点「确认导入」。</li>
+        <li>导错整批时，在「本期已导入」撤销。只有当初扣过余额的才会加回。仅分类错了，先查看已存在的明细和已记住的规则。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/expense/import}">打开账单导入 ↗</a>
       </div>
-    </div>
-    <div class="p-5">
-      <p class="text-sm text-ink-soft mb-4" style="line-height:1.85">
-        视图币种只是<b class="text-ink">显示镜头</b> —— 点上面三个按钮试试:
-        <b style="color:var(--brass-text)">金额</b>按汇率缩放,
-        而<b style="color:var(--forest)">比值类指标</b>三种币种下<b class="text-ink">完全相等</b>。
-        这是硬约束,有专门的守护网住(历史上这块漏过三次)。
-      </p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <div>
-          <div class="eyebrow mb-2">金额类 · 按汇率缩放</div>
-          <div class="ccyrow"><span class="text-sm">净资产</span><span class="ccyval scaled" data-amt="1200000">¥1,200,000</span></div>
-          <div class="ccyrow"><span class="text-sm">总资产</span><span class="ccyval scaled" data-amt="1500000">¥1,500,000</span></div>
-          <div class="ccyrow"><span class="text-sm">总负债</span><span class="ccyval scaled" data-amt="300000">¥300,000</span></div>
-          <div class="ccyrow"><span class="text-sm">流动资产</span><span class="ccyval scaled" data-amt="59690">¥59,690</span></div>
-        </div>
-        <div>
-          <div class="eyebrow mb-2">比值类 · 三币种完全相等</div>
-          <div class="ccyrow"><span class="text-sm">紧急储备</span><span class="ccyval fixed">7.6 个月</span></div>
-          <div class="ccyrow"><span class="text-sm">负债率</span><span class="ccyval fixed">30.31%</span></div>
-          <div class="ccyrow"><span class="text-sm">家庭 XIRR</span><span class="ccyval fixed">+1.11%</span></div>
-          <div class="ccyrow"><span class="text-sm">本月资产收益</span><span class="ccyval fixed">+4.51%</span></div>
-        </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#manage">下一节 · 账户分组、排序和账本 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="manage" tabindex="-1">
+      <div class="badge-opt">日常填报　/　11</div>
+      <h2>账户分组、排序和账本</h2>
+      <p class="location">账户 → 点账户名或编辑</p>
+
+      <ol>
+        <li>一个银行或平台有几个余额，就按能单独核对的余额建账户。同一个账户只建一次。点编辑改显示名、主理人、产品类目或分析偏好，保存后回列表确认。</li>
+        <li>同一用途的几张卡可在「账户分组」里新建分组并加入账户。分组方便合看，资金仍记在各自账户。点「调整顺序」，在同一主理人下拖动，松手后等保存提示。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/accounts.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 点名称查流水，点编辑改资料。主理人决定账户归在哪一栏。">
+          <img th:src="@{/img/manual/guide/accounts.jpg}" loading="lazy" alt="点名称查流水，点编辑改资料。主理人决定账户归在哪一栏。">
+        </a>
+        <figcaption>点名称查流水，点编辑改资料。主理人决定账户归在哪一栏。</figcaption>
+      </figure></li>
+        <li>点名称进入详情，按账期和类型找流水。需另存明细时，从账户行的更多菜单导出账本 CSV。换人打理时先改主理人。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/order.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 同一主理人名下拖动排序，松手后等保存提示。">
+          <img th:src="@{/img/manual/guide/order.jpg}" loading="lazy" alt="同一主理人名下拖动排序，松手后等保存提示。">
+        </a>
+        <figcaption>同一主理人名下拖动排序，松手后等保存提示。</figcaption>
+      </figure></li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/accounts}">打开账户簿 ↗</a>
+        <a class="goto" th:href="@{/accounts/order}">调整顺序 ↗</a>
+        <a class="goto" th:href="@{/accounts/groups}">账户分组 ↗</a>
       </div>
-      <p class="mono mt-4" style="font-size:10.5px;color:var(--ink-subtle);line-height:1.8">
-        当前汇率:<span id="ccyRate">1 CNY = 1.0000 CNY</span> ·
-        右侧四项<b style="color:var(--forest)">一个数字都没动</b> —— 这正是「币种无关」的意思。
-      </p>
-    </div>
-  </div>
-</section>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#trash">下一节 · 停用、删除与找回 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="trash" tabindex="-1">
+      <div class="badge-opt">日常填报　/　12</div>
+      <h2>停用、删除与找回</h2>
+      <p class="location">账户 → 更多 → 删除账户</p>
 
+      <ol>
+        <li>卡已注销、想留住以前的报表，先核对末次余额，再归档。账户簿切换显示已归档的账户，就能查到它。</li>
+        <li>误建或重复建账才考虑删除。先在管理里备份。打开删除预演，逐项读清受影响的月份、持仓和划转。删除会重算历史，含已关账月份，对方账户的相关划转也会调整。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/trash.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 回收站中的账户可以恢复。彻底清除后只能依靠备份找回。">
+          <img th:src="@{/img/manual/guide/trash.jpg}" loading="lazy" alt="回收站中的账户可以恢复。彻底清除后只能依靠备份找回。">
+        </a>
+        <figcaption>回收站中的账户可以恢复。彻底清除后只能依靠备份找回。</figcaption>
+      </figure></li>
+        <li>确认无误再按页面输入确认语。误删时到「管理 → 回收站」选择恢复，按提示处理冲突，再核对双方余额。恢复前不要彻底清除。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/trash}">查看回收站 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#a4">下一节 · 把持仓和现金加在一起 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="a4" tabindex="-1">
+      <div class="badge-opt">持仓与同步　/　13</div>
+      <h2>把持仓和现金加在一起</h2>
+      <p class="location">账户 → 持仓管理</p>
 
-<div class="chapter"><div class="rule"></div></div>
+      <ol>
+        <li>只看账户总额时，手填余额即可。需要按持仓更新估值时，在账户行进入持仓页，或在填报页点「持仓变动」。启用前把同一账户里的持仓和可用现金都清点好。</li>
+        <li>有行情的证券用「添加持仓 · 自动估值」，核对市场、代码、数量和报价日期。未上市或拉不到价时在「添加其他」选手填市值，填写股数和单股估值，如 600 股、每股 10 元。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/holdings.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 证券账户总额包括持仓市值和账户内现金。例中两者分别为 6000 和 2000 元。">
+          <img th:src="@{/img/manual/guide/holdings.jpg}" loading="lazy" alt="证券账户总额包括持仓市值和账户内现金。例中两者分别为 6000 和 2000 元。">
+        </a>
+        <figcaption>证券账户总额包括持仓市值和账户内现金。例中两者分别为 6000 和 2000 元。</figcaption>
+      </figure></li>
+        <li>余额还要算上没买证券的部分。在「添加其他 → 账户内现金」按币种登记，核对总额。改动后可手动刷价，刷新会重算账户余额。在填报页校准由持仓估值的账户时，差额会调到账户内现金，先检查有没有漏填持仓。</li>
+        <li>持仓至少两行时，列表上方可调整顺序。成本价用来看买入以来的持有收益，账户收益从记账起算。两者起点不同。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/accounts}">选择账户 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#fund">下一节 · 基金份额与货币基金 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="fund" tabindex="-1">
+      <div class="badge-opt">持仓与同步　/　14</div>
+      <h2>基金份额与货币基金</h2>
+      <p class="location">人民币账户 → 持仓 → 场外基金</p>
 
-<section class="chapter ch" id="d2" style="padding:40px 20px 8px">
-  <span class="ch-water">D2</span>
-  <div class="ch-hd"><span class="ch-no">D2</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">指标设置与产品类目</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">这两处不起眼,但<b class="text-ink">决定了很多指标怎么算</b> —— 紧急储备算不算某个账户、体检怎么判风险、基准对标多少,都在这里。</p>
-  <a class="goto" th:href="@{/admin/product-categories}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去产品类目
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/d2-metrics.jpg}" alt="指标设置:勾选账户级表格显示哪些列,仪表盘与报表共用这一套开关。" loading="lazy">
-    <figcaption>指标设置:勾选账户级表格显示哪些列,仪表盘与报表共用这一套开关。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">指标设置 <span class="where2">管理 → 指标设置</span></h4>
-    <p>控制账户级表格显示哪些列。仪表盘与报表<b class="text-ink">共用一套开关</b>,顶部 chips 点一下两处同时生效,不用配两遍。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">产品类目 · 流动性 <span class="where2">管理 → 产品类目</span></h4>
-    <p>决定「紧急储备」的分子。货币基金标成 LIQUID,它就算进随时能拿出来的钱;标成 SEMI_LIQUID 就不算。<b class="text-ink">标错会直接让应急金结论失真。</b></p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">产品类目 · 风险等级 <span class="where2">管理 → 产品类目</span></h4>
-    <p>决定资产透视「风险」维度和体检的风险判定。没设的会归到「未分类」。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">产品类目 · 长期基准% <span class="where2">管理 → 产品类目</span></h4>
-    <p>决定报表里「账户级收益 vs 基准」拿什么来比。A 股 8% / 货币基金 2% 这类,可按自己的预期微调。</p>
-  </div>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/d2-categories.jpg}" alt="产品类目:每类产品的流动性、风险等级、长期基准% —— 很多指标的算法前提都在这张表里。" loading="lazy">
-    <figcaption>产品类目:每类产品的流动性、风险等级、长期基准% —— 很多指标的算法前提都在这张表里。</figcaption>
-  </figure>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
+      <ol>
+        <li>人民币基金账户点「添加持仓 · 场外基金」。股票、理财或现金账户在支持时从「添加其他」进入。按名称或代码搜索，同一基金的 A、C 份额要分别对号。</li>
+        <li>普通基金填份额。例如持有 3000 份、净值 2 元，市值是 6000 元。货币基金按金额登记，系统按万份收益结转。已有手填行可以从原行改为按净值自动估值，避免另加一行。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/fund.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先搜索基金，核对代码、全名、份额类别和净值日期，再填持有份额。">
+          <img th:src="@{/img/manual/guide/fund.jpg}" loading="lazy" alt="先搜索基金，核对代码、全名、份额类别和净值日期，再填持有份额。">
+        </a>
+        <figcaption>先搜索基金，核对代码、全名、份额类别和净值日期，再填持有份额。</figcaption>
+      </figure></li>
+        <li>用本账户里的钱申购时，确认现金已登记并勾选现金联动。申购后看现金减少、份额增加，赎回反向核对。份额变动记录供追溯，无需再录一笔收入。</li>
+        <li>净值滞后先看日期和错误提示。刷新后核对市值、份额和账户合计。历史成本可以后补，它不改变账户总额。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/navfund.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 基金账户在持仓页直接选「添加持仓 · 场外基金」。">
+          <img th:src="@{/img/manual/guide/navfund.jpg}" loading="lazy" alt="基金账户在持仓页直接选「添加持仓 · 场外基金」。">
+        </a>
+        <figcaption>基金账户在持仓页直接选「添加持仓 · 场外基金」。</figcaption>
+      </figure></li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/accounts}">选择基金账户 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#a1">下一节 · 从截图更新持仓 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="a1" tabindex="-1">
+      <div class="badge-opt">持仓与同步　/　15</div>
+      <h2>从截图更新持仓</h2>
+      <p class="location">填报 → 对应账户 → AI 截图导入</p>
 
-<div class="chapter"><div class="rule"></div></div>
+      <ol>
+        <li>只在支持的账户上使用。先在「管理 → AI 接入」确认已配置可读图片的型号。截图会交给所选服务，先裁掉账号、姓名等无关内容。</li>
+        <li>上传同一账户的截图，核对预览后点「开始识别」。在「比对确认」逐行检查新增、更新和疑似卖出，留意截图有没有翻页漏拍。手填持仓改名后也要检查是否匹配了旧行。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/accounts.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先在账户簿核实账户名和币种，再回填报页选择同一账户导入。">
+          <img th:src="@{/img/manual/guide/accounts.jpg}" loading="lazy" alt="先在账户簿核实账户名和币种，再回填报页选择同一账户导入。">
+        </a>
+        <figcaption>先在账户簿核实账户名和币种，再回填报页选择同一账户导入。</figcaption>
+      </figure></li>
+        <li>识别失败或结果为空时先检查图片与配置，再重试或放弃。不要把缺失的识别结果当清仓。确认后核对持仓总额，从导入明细回看当时的图片与结果。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/entry}">找到账户行 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#a5">下一节 · 贵金属与加密资产 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="a5" tabindex="-1">
+      <div class="badge-opt">持仓与同步　/　16</div>
+      <h2>贵金属与加密资产</h2>
+      <p class="location">账户 → 对应账户 → 持仓</p>
 
-<section class="chapter ch" id="d3" style="padding:40px 20px 8px">
-  <span class="ch-water">D3</span>
-  <div class="ch-hd"><span class="ch-no">D3</span><span class="badge-opt">选修</span></div>
-  <h2 class="text-3xl font-medium mb-3">提醒、备份与审计</h2>
-  <p class="text-ink-soft mb-3" style="max-width:700px;line-height:1.9">让它自己跑起来,以及<b class="text-ink">出事能回滚</b>。</p>
-  <a class="goto" th:href="@{/admin}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-         stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    去管理页
-  </a>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/d3-backup.jpg}" alt="备份与恢复:一键备份、从备份恢复、导出 CSV 账本。" loading="lazy">
-    <figcaption>备份与恢复:一键备份、从备份恢复、导出 CSV 账本。</figcaption>
-  </figure>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">提醒 <span class="where2">管理 → 提醒</span></h4>
-    <p>截止前 N 天发短信(阿里云,可选,需自己配 aksk),站内 banner 兜底。设置每月几号提醒、提前几天。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">备份 <span class="where2">管理 → 备份与恢复</span></h4>
-    <p>Docker 部署每 24 小时自动备份一次。也可手动一键备份、从备份恢复;命令行还有 <span class="mono">deploy/backup-now.sh</span> 与 <span class="mono">deploy/restore.sh</span>,恢复前会先把当前库另存一份当退路。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">导出 <span class="where2">管理 → 备份与恢复</span></h4>
-    <p>一键导出 CSV 账本,数据随时可以带走 —— 自托管的意义就在这。</p>
-  </div>
-  <div class="lesson reveal">
-    <h4 class="font-display font-medium">审计日志 <span class="where2">管理 → 审计日志</span></h4>
-    <p>谁在什么时候改了什么(账户、快照、收支、配置)都有记录。多人共用一个家庭时特别有用。</p>
-  </div>
-  <figure class="fig reveal">
-    <img th:src="@{/img/manual/d3-audit.jpg}" alt="审计日志:谁在什么时候改了什么,逐条可查。" loading="lazy">
-    <figcaption>审计日志:谁在什么时候改了什么,逐条可查。</figcaption>
-  </figure>
-  <p class="mt-5"><a class="backtop" href="#top">↑ 回目录</a></p>
-</section>
+      <ol>
+        <li>贵金属账户选「添加贵金属」，按平台选品种和市场。先确认数量单位是克还是盎司，再看计价币种。保存后用数量和单价核对总额。</li>
+        <li>加密账户从自动估值入口核对代码与数量。查不到可靠报价时，可按页面提供的手填方式记录并自行更新。账户内的法币余额另记在现金行。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/zoom.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 没有合适行情时，手填持仓输入数量与单位价值。图中为证券手填示例。">
+          <img th:src="@{/img/manual/guide/zoom.jpg}" loading="lazy" alt="没有合适行情时，手填持仓输入数量与单位价值。图中为证券手填示例。">
+        </a>
+        <figcaption>没有合适行情时，手填持仓输入数量与单位价值。图中为证券手填示例。</figcaption>
+      </figure></li>
+        <li>同一笔资产已经包含在某个账户的持仓里时，不要再按市值新建一笔余额。复核时优先查数量、单位、币种和最近报价日期。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/accounts}">查看账户类型 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#a2">下一节 · 只读同步券商账户 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="a2" tabindex="-1">
+      <div class="badge-opt">持仓与同步　/　17</div>
+      <h2>只读同步券商账户</h2>
+      <p class="location">管理 → 券商同步 → 图文向导</p>
 
-<footer class="chapter" style="padding:34px 20px 64px">
-  <div class="rule mb-4"></div>
-  <p class="mono" style="font-size:10.5px;color:var(--ink-subtle);line-height:1.9">
-    某笔钱具体怎么记 → 仓库文档 <b style="color:var(--ink)">docs/how-to-record.md</b>(9 个场景速查)<br>
-    部署 / 备份 / 忘记密码 → <b style="color:var(--ink)">docs/faq.md</b> ·
-    券商同步图文向导 → <a th:href="@{/help/broker-sync}" style="color:var(--brass-text)">/help/broker-sync</a>
-  </p>
-</footer>
+      <ol>
+        <li>进入「管理 → 券商同步」，按富途、老虎或盈透选向导。只用自己的部署填写凭据，私钥、口令和验证码不要贴进聊天或问题单。</li>
+        <li>配置好后，到股票账户的「券商」入口关联对应的券商账户。先试同步一次，核对持仓行、现金币种和合计，再启用自动同步。同步只读，不会替你下单。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/brokers.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 盈透使用 Flex 报表。先核对持仓、现金两栏和报表日期。">
+          <img th:src="@{/img/manual/guide/brokers.jpg}" loading="lazy" alt="盈透使用 Flex 报表。先核对持仓、现金两栏和报表日期。">
+        </a>
+        <figcaption>盈透使用 Flex 报表。先核对持仓、现金两栏和报表日期。</figcaption>
+      </figure></li>
+        <li>手填行会保留。若同一只证券出现两行，先对照来源和数量，避免把同一笔算两次。盈透的报表有时间差，收到口令过期提示时重新生成并更新。期权空头可为负值。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/help/broker-sync}">打开券商向导 ↗</a>
+        <a class="goto" th:href="@{/admin/broker}">券商同步 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#a3">下一节 · 富途网关怎么检查 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="a3" tabindex="-1">
+      <div class="badge-opt">持仓与同步　/　18</div>
+      <h2>富途网关怎么检查</h2>
+      <p class="location">管理 → 券商同步 → OpenD</p>
+
+      <ol>
+        <li>使用富途时，先按部署方式打开 OpenD 向导，检查网关是否已启用、能否连接。根据页面提示完成登录验证。验证码只在自己控制的环境中输入。</li>
+        <li>网关就绪后，再到股票账户关联券商并同步。能连上网关只说明通道可用，还要核对同步时间、币种和持仓数量。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/settings.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 管理页按用途分区。券商账户连接和公共行情分别设置。">
+          <img th:src="@{/img/manual/guide/settings.jpg}" loading="lazy" alt="管理页按用途分区。券商账户连接和公共行情分别设置。">
+        </a>
+        <figcaption>管理页按用途分区。券商账户连接和公共行情分别设置。</figcaption>
+      </figure></li>
+        <li>如果显示组件未启用，按向导给出的对应部署步骤处理。不要把网关端口直接开放到公网。老虎、盈透不需要这一步。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/broker/opend}">打开 OpenD 向导 ↗</a>
+        <a class="goto" th:href="@{/help/broker-sync} + '#futu'">富途配置 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#futures">下一节 · 期货账户与结算核对 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="futures" tabindex="-1">
+      <div class="badge-opt">持仓与同步　/　19</div>
+      <h2>期货账户与结算核对</h2>
+      <p class="location">账户 → 期货账户 → 滚贴水</p>
+
+      <ol>
+        <li>在期货账户填券商结算单上的账户权益。出入金在填报里按账户间划转登记。保证金是资金占用，合约名义市值用于看敞口，两项都不要再加到权益里。</li>
+        <li>需要跟踪滚贴水时，按已有记录配置标的和周期，再登记首笔持仓。后续按成交单登记换月或平仓，在「记录与核对」看成交、费用和收益拆分。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/futures.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 配置标的、目标周期和结算价。已有成交再登记实际持仓。">
+          <img th:src="@{/img/manual/guide/futures.jpg}" loading="lazy" alt="配置标的、目标周期和结算价。已有成交再登记实际持仓。">
+        </a>
+        <figcaption>配置标的、目标周期和结算价。已有成交再登记实际持仓。</figcaption>
+      </figure></li>
+        <li>自动估值只更新进行期。若手填了不同权益、覆盖范围改变或出现暂停提示，先确认完整持仓，再按全账户结算单核对后接续。部分覆盖时不要用策略盈亏替代全户权益。</li>
+        <li>券商同步里的期货行只展示名义价值，盈亏已经结算进现金。使用专用账户前，先排查同一笔权益是否已经登记在别处。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/accounts}">选择期货账户 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#reports">下一节 · 本月看仪表盘，往月看报表 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="reports" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　20</div>
+      <h2>本月看仪表盘，往月看报表</h2>
+      <p class="location">报表 → 观察账期</p>
+
+      <ol>
+        <li>仪表盘先看当前余额和本期变化，核对收入、支出和新账户，再按成员或账户排查。需要回看过去某个月时，到报表选已关账的观察账期。</li>
+        <li>「本期封板」列出资产、负债、净资产和资金变化。与上期或去年同期比较前，确认两边都有完整记录。第一期没有上期对照很正常。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/sealed.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 看顶部账期和关账时间，再读期末资产负债表。示例的报表比仪表盘早一个月。">
+          <img th:src="@{/img/manual/guide/sealed.jpg}" loading="lazy" alt="看顶部账期和关账时间，再读期末资产负债表。示例的报表比仪表盘早一个月。">
+        </a>
+        <figcaption>看顶部账期和关账时间，再读期末资产负债表。示例的报表比仪表盘早一个月。</figcaption>
+      </figure></li>
+        <li>看「结构与风险」检查集中度和流动性。要看过去半年怎么走，再切趋势区间，区间不会把前面的期末数改成半年合计。点账期明细可继续查来源。</li>
+        <li>同一页切换币种、范围或账户后，先看区块自己的账期和单位。没有封板数据时，先去周期列表确认哪几期已关闭。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/reports}">打开报表 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b4">下一节 · 定位哪笔钱带来变化 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b4" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　21</div>
+      <h2>定位哪笔钱带来变化</h2>
+      <p class="location">仪表盘 → 归因复盘</p>
+
+      <ol>
+        <li>先选发生变化的月份，在「本期怎么变的」区分家庭结余、投资损益和新增本金。再到归因复盘，先按账户查，再切成员、平台、币种或类型。</li>
+        <li>点进变化明显的账户，核对同一期的余额、划转和补录本金。比如工资卡转出 5000 元、基金账户收到 5000 元，全家没有因此少 5000 元。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/trend.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 趋势看变化发生的时间，归因看哪些账户贡献了变化。">
+          <img th:src="@{/img/manual/guide/trend.jpg}" loading="lazy" alt="趋势看变化发生的时间，归因看哪些账户贡献了变化。">
+        </a>
+        <figcaption>趋势看变化发生的时间，归因看哪些账户贡献了变化。</figcaption>
+      </figure></li>
+        <li>还对不上时，检查外币折算、重复导入、漏记收入及上期末余额。报表上出现未解释差额，先查明原因再改记录。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/dashboard} + '#dash-attribution'">看归因复盘 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b5">下一节 · 对比收益与基准 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b5" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　22</div>
+      <h2>对比收益与基准</h2>
+      <p class="location">报表 → 账户级收益</p>
+
+      <ol>
+        <li>打开报表里的「账户级收益 · vs 基准」，找到账户对应的产品类目。短区间按实际观察区间比较。手机上展开账户卡查看完整列。</li>
+        <li>资金加权收益率会受投入时间和金额影响，时间加权收益率更适合观察不同阶段的投资表现。持仓页的持有收益另从买入成本算起。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/returns.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先对齐观察月份、币种和基准，再看每个账户的表现。">
+          <img th:src="@{/img/manual/guide/returns.jpg}" loading="lazy" alt="先对齐观察月份、币种和基准，再看每个账户的表现。">
+        </a>
+        <figcaption>先对齐观察月份、币种和基准，再看每个账户的表现。</figcaption>
+      </figure></li>
+        <li>数字为空或异常时先看信息按钮，检查期初余额、观察长度和对外进出资金。新账户没有足够历史时，不能把缺值读成零收益。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/reports} + '#sec-accounts'">查看账户收益 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b6">下一节 · 用财富水位看购买力 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b6" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　23</div>
+      <h2>用财富水位看购买力</h2>
+      <p class="location">报表 → 财富水位</p>
+
+      <ol>
+        <li>选择一段有连续记录的时间，沿净资产曲线找到起点和终点。CPI 线表示按物价变化维持起点购买力的参考金额。</li>
+        <li>再看 M2 线，它按货币供应量的变化给出另一条参考路径。它不能直接告诉你家庭财富排名。数据缺失时先检查年份和数据源。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/wealth.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 三条线从同一起点比较。先看净资产，再看与购买力参考线的距离。">
+          <img th:src="@{/img/manual/guide/wealth.jpg}" loading="lazy" alt="三条线从同一起点比较。先看净资产，再看与购买力参考线的距离。">
+        </a>
+        <figcaption>三条线从同一起点比较。先看净资产，再看与购买力参考线的距离。</figcaption>
+      </figure></li>
+        <li>若中间新增了原有房产或存款，先在报表核查开账基线。曲线上升可能来自补登记的资产，不能都归到投资收益。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/reports} + '#sec-wealth'">查看财富水位 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b7">下一节 · 每个月能留下多少 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b7" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　24</div>
+      <h2>每个月能留下多少</h2>
+      <p class="location">报表 → 储蓄能力</p>
+
+      <ol>
+        <li>先读卡片标出的月份和统计区间。收入减支出是结余，结余除以收入是储蓄率。示例上月留下 2000 元，储蓄率为 25%。</li>
+        <li>打开趋势看连续几个月。收入暂缺时先补录，避免把缺失当成零。月均数和本期数的时间跨度不同。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/savings.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 上月收入 8000 元、支出 6000 元，留下 2000 元。看清账期再比较。">
+          <img th:src="@{/img/manual/guide/savings.jpg}" loading="lazy" alt="上月收入 8000 元、支出 6000 元，留下 2000 元。看清账期再比较。">
+        </a>
+        <figcaption>上月收入 8000 元、支出 6000 元，留下 2000 元。看清账期再比较。</figcaption>
+      </figure></li>
+        <li>想用结余估计目标日期时，再去目标详情核对采用了哪些月份。一次性支出会影响当月实际结余。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/reports} + '#sec-savings'">查看储蓄能力 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b8">下一节 · 支出为何突然变多 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b8" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　25</div>
+      <h2>支出为何突然变多</h2>
+      <p class="location">报表 → 钱花在哪了</p>
+
+      <ol>
+        <li>要看明细，先在「管理 → 提醒 → 支出录入方式」选择逐笔并记录分类。还找不到分析区时，到「管理 → 数值阈值」检查「显示支出分析」。</li>
+        <li>选月份后点资金性质、类目、账户或成员的金额，打开对应明细。在「为什么变了」看哪些类别增加最多。还贷和利息不属于日常开支，消费分类合计可能更小。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/mix.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先按资金性质看全家支出，再展开日常开支查具体消费类目。">
+          <img th:src="@{/img/manual/guide/mix.jpg}" loading="lazy" alt="先按资金性质看全家支出，再展开日常开支查具体消费类目。">
+        </a>
+        <figcaption>先按资金性质看全家支出，再展开日常开支查具体消费类目。</figcaption>
+      </figure></li>
+        <li>区分刚性、弹性和一次性。单次大额开销可以从一次性明细回查。常态月均剔除一次性支出，实际支出仍保留。只填总额的月份无法还原逐笔构成。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/reports} + '#sec-expense-mix'">查看支出分析 ↗</a>
+        <a class="goto" th:href="@{/reports/expense/one-off}">一次性明细 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b1">下一节 · 给资产补标签 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b1" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　26</div>
+      <h2>给资产补标签</h2>
+      <p class="location">账户 → 资产打标</p>
+
+      <ol>
+        <li>点「资产打标」，选账户或持仓，按实际用途、平台、资产类型和行业补上标签。看清当前改的是整个账户还是某一只持仓。</li>
+        <li>先处理未分类占比最大的几笔。保存后回到仪表盘的资产透视，切换相应维度，确认未分类减少。模型推荐需自己核实。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/tags.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 从金额最大的未分类账户开始，先补风险和用途，再看行业分布。">
+          <img th:src="@{/img/manual/guide/tags.jpg}" loading="lazy" alt="从金额最大的未分类账户开始，先补风险和用途，再看行业分布。">
+        </a>
+        <figcaption>从金额最大的未分类账户开始，先补风险和用途，再看行业分布。</figcaption>
+      </figure></li>
+        <li>“工资卡”是账户名，“日常周转”可以是用途。同一张卡在不同维度各出现一次，不能把不同图上的金额相加。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/lens/tags}">打开资产打标 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b2">下一节 · 查看基金底层投向 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b2" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　27</div>
+      <h2>查看基金底层投向</h2>
+      <p class="location">资产打标 → 全家一键穿透</p>
+
+      <ol>
+        <li>在资产打标页找基金持仓，补齐或核对基金代码，再点「全家一键穿透」。等查询结束，回到资产透视切行业或资产类型。</li>
+        <li>穿透把一只基金按可取得的底层信息拆开展示。缺少代码、查不到资料或部分未覆盖时，保留未分类部分，不要把它当作零风险。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/tags.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先核对基金代码，发起穿透后再查看状态和覆盖范围。">
+          <img th:src="@{/img/manual/guide/tags.jpg}" loading="lazy" alt="先核对基金代码，发起穿透后再查看状态和覆盖范围。">
+        </a>
+        <figcaption>先核对基金代码，发起穿透后再查看状态和覆盖范围。</figcaption>
+      </figure></li>
+        <li>基金净值决定市值，穿透解释投向。两者的更新日期可能不同，不要把底层成分另外建成自己的持仓。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/lens/tags}">查看穿透状态 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b3">下一节 · 从分布图查到一笔持仓 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b3" tabindex="-1">
+      <div class="badge-opt">看懂家庭资产　/　28</div>
+      <h2>从分布图查到一笔持仓</h2>
+      <p class="location">仪表盘 → 资产透视</p>
+      <div class="practice" data-sim="drill" hidden>
+        <h3>找出家庭高风险资产里的持仓</h3>
+        <div class="pick"><button type="button" data-step="all">全家</button><button type="button" data-step="risk">高风险</button><button type="button" data-step="holding">小满 × 股票</button></div>
+        <div class="drill"><div class="guide-ring"><b></b></div><output></output></div>
+      </div>
+      <ol>
+        <li>想知道高风险资产集中在哪里，先选「风险总览」。点击旭日图高风险的内圈扇区，确认筛选条件出现。未分类多时先补标签。</li>
+        <li>把下一层切成主理人，在交叉透视里选主理人和行业。点有金额的格子看明细抽屉，沿账户详情核对持仓。用筛选条件退回上层。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/lens.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 选看板，点内圈缩小范围，再点交叉透视的金额查明细。">
+          <img th:src="@{/img/manual/guide/lens.jpg}" loading="lazy" alt="选看板，点内圈缩小范围，再点交叉透视的金额查明细。">
+        </a>
+        <figcaption>选看板，点内圈缩小范围，再点交叉透视的金额查明细。</figcaption>
+      </figure></li>
+        <li>总资产和累计收益率可并排查看。常用组合可「存为我的看板」。想看全家时清除筛选并核对所选维度。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/lens}">打开资产透视 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#c3">下一节 · 选一个家庭目标 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="c3" tabindex="-1">
+      <div class="badge-opt">目标与体检　/　29</div>
+      <h2>选一个家庭目标</h2>
+      <p class="location">目标 → 新建目标</p>
+
+      <ol>
+        <li>第一次打开目标页就能选类型。已有目标时点「新建目标」。先想清楚要回答的是钱够用多久、多少年能攒够，还是某项指标有没有达标。</li>
+        <li>应急储备选能覆盖几个月，核对系统采用的支出基数。没有足够历史时可手填固定基线。例如每月 2000 元、希望覆盖 6 个月，目标就是 12000 元。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/types.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 退休、教育、应急储备和自定义追踪各有独立入口。">
+          <img th:src="@{/img/manual/guide/types.jpg}" loading="lazy" alt="退休、教育、应急储备和自定义追踪各有独立入口。">
+        </a>
+        <figcaption>退休、教育、应急储备和自定义追踪各有独立入口。</figcaption>
+      </figure></li>
+        <li>子女教育金先选成员，核对出生年份、用钱年龄和按今天购买力估算的金额。填教育通胀假设，保存后比较不同情景的目标金额。缺少成员时先到管理页添加。</li>
+        <li>回到目标页，点进度旁的信息按钮核对当前值、目标值和计算范围。各个目标可使用同一笔家庭结余，不能把各自的预测当作已分配的专款。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/goals/new}">选择目标 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#retire">下一节 · 退休生活账与预计月份 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="retire" tabindex="-1">
+      <div class="badge-opt">目标与体检　/　30</div>
+      <h2>退休生活账与预计月份</h2>
+      <p class="location">目标 → 退休 / 自由生活</p>
+
+      <ol>
+        <li>从「退休 / 自由生活」开始。先选资金范围，再填日常生活费、未来大额支出准备金和回报假设。房子等资产可能计入仪表盘净资产，却不在可支用金融资产里。专用期货账户按权益算。</li>
+        <li>选「剔除负债」时从当前资金扣债，选「未扣负债」时在所需资金里计入负债，别再手动扣一次。自己选账户时要逐一勾选，空选不会自动变成全家。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/retire.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先看家庭资金的统计范围和负债，再按实际需要调整参与账户。">
+          <img th:src="@{/img/manual/guide/retire.jpg}" loading="lazy" alt="先看家庭资金的统计范围和负债，再按实际需要调整参与账户。">
+        </a>
+        <figcaption>先看家庭资金的统计范围和负债，再按实际需要调整参与账户。</figcaption>
+      </figure></li>
+        <li>预览后保存，在「生活账」里核对进度和缺口。要改范围回「调整」，要核对计算看「原理」。旧目标先比较再选择是否采用，升级前导出原方案，按页面提供的退出或恢复入口操作。</li>
+        <li>预计达成月份看目标详情里的结余估算。先核对哪些月份被采用，也可以改用手填月结余。结余不足时可能没有日期。按结余推算的月份与计入回报的未来积累情景分别阅读。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/goals/retirement/new}">查看退休计划表单 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#custom">下一节 · 跟踪一笔钱或收益率 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="custom" tabindex="-1">
+      <div class="badge-opt">目标与体检　/　31</div>
+      <h2>跟踪一笔钱或收益率</h2>
+      <p class="location">目标 → 自定义追踪目标</p>
+
+      <ol>
+        <li>选指标、达标方向、目标值和期限。比如用「现金合计」追踪备用金，核对是否要限定账户。选全家时会随符合条件的新账户变化。</li>
+        <li>在仪表盘看当前值和目标值。在目标详情核对计算说明、预计时间与观察指标。收益记录不足一年时，收益目标的条长可以按累计收益变化，年度是否达标另行判断。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/goals.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 例中现金合计 26000 元，目标 40000 元，进度为 65%。">
+          <img th:src="@{/img/manual/guide/goals.jpg}" loading="lazy" alt="例中现金合计 26000 元，目标 40000 元，进度为 65%。">
+        </a>
+        <figcaption>例中现金合计 26000 元，目标 40000 元，进度为 65%。</figcaption>
+      </figure></li>
+        <li>点编辑可调整计划。目标已结束时归档即可，不会动用账户里的钱。启用模型后，支持的目标可查看月报和预警，先确认生成时间和当时的设置。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/goals/new/custom}">新建自定义目标 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#c1">下一节 · 家庭体检与单账户检查 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="c1" tabindex="-1">
+      <div class="badge-opt">目标与体检　/　32</div>
+      <h2>家庭体检与单账户检查</h2>
+      <p class="location">资产体检 → 单账户深入体检</p>
+
+      <ol>
+        <li>从顶栏进入体检，先确认分析范围，依次看配置、风险、流动性和收益。即使没有接入 AI，也可以看规则给出的提示。</li>
+        <li>例如紧急储备月数偏低时，先查流动资产范围、近月支出和偶发大额开销。缺支出数据先回填报，避免从缺值推断资金不足。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/diagnose.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先看全家的负债和紧急储备，再选一项建议核查。">
+          <img th:src="@{/img/manual/guide/diagnose.jpg}" loading="lazy" alt="先看全家的负债和紧急储备，再选一项建议核查。">
+        </a>
+        <figcaption>先看全家的负债和紧急储备，再选一项建议核查。</figcaption>
+      </figure></li>
+        <li>下拉到「单账户深入体检」，点账户名查看具体问题，再回账户详情比对余额、持仓与流水。核实数据后再决定是否要调整。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/checkup}">查看家庭体检 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#b9">下一节 · 选择分析范围与模板 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="b9" tabindex="-1">
+      <div class="badge-opt">目标与体检　/　33</div>
+      <h2>选择分析范围与模板</h2>
+      <p class="location">管理 → 分析设置</p>
+
+      <ol>
+        <li>例如自住房暂时无法调整，可以到该账户编辑页勾选「不参与配置分析」，再在体检中对比全部资产和可调整的资产。净资产、收益和目标金额仍包含原本计入的账户。</li>
+        <li>「金融资产」按资产类型筛选，和你自己标记的排除名单不同。常用范围可以在管理页设为默认，临时查看时先核对当前选项。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/scope.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 分析范围影响配置比例。没有可排除的账户时，部分选项不会出现。">
+          <img th:src="@{/img/manual/guide/scope.jpg}" loading="lazy" alt="分析范围影响配置比例。没有可排除的账户时，部分选项不会出现。">
+        </a>
+        <figcaption>分析范围影响配置比例。没有可排除的账户时，部分选项不会出现。</figcaption>
+      </figure></li>
+        <li>在分析设置里选模板，点「基于它定制」调整侧重、范围和配置锚，预览后保存。家庭偏好影响 AI 解读，不会改账本上的数字。不要写入密码等敏感信息。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/analysis}">打开分析设置 ↗</a>
+        <a class="goto" th:href="@{/admin/analysis/template/new}">新建模板 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#c2">下一节 · 读配置差距和调仓计划 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="c2" tabindex="-1">
+      <div class="badge-opt">目标与体检　/　34</div>
+      <h2>读配置差距和调仓计划</h2>
+      <p class="location">报表 → 配置对照</p>
+
+      <ol>
+        <li>打开报表里的配置对照，查看当前比例、目标比例和差值。若某类没有出现在目标中，先检查所选范围和「管理 → 分析设置」里的配置锚。</li>
+        <li>例如当前占 35%，目标 30%，差值为 5 个百分点。先用资产透视找出这部分钱在哪些账户里，再核对能否调整。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/trend.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先看目前的资产构成。对照目标时，要确认两边用了同一分析范围。">
+          <img th:src="@{/img/manual/guide/trend.jpg}" loading="lazy" alt="先看目前的资产构成。对照目标时，要确认两边用了同一分析范围。">
+        </a>
+        <figcaption>先看目前的资产构成。对照目标时，要确认两边用了同一分析范围。</figcaption>
+      </figure></li>
+        <li>接入模型后可查看调仓建议。先读建议使用的账期和范围，决定是否采用计划。实际发生了资金移动，再去填报登记。生成建议或计划不会代你交易。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/reports}">查看配置对照 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#c4">下一节 · 比较提前还贷的两种情景 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="c4" tabindex="-1">
+      <div class="badge-opt">目标与体检　/　35</div>
+      <h2>比较提前还贷的两种情景</h2>
+      <p class="location">报表 → 提前还贷</p>
+
+      <ol>
+        <li>在决策器里填准备投入的金额、投资预期年化、房贷年利率和剩余还款年限。按输入框提示填写，4% 对应 0.04。</li>
+        <li>点「计算对照」，查看两边的假设和对照结果。把预期年化调低后再算一次，看看结论是否随假设变化。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/refinance.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 输入金额、两项年化假设和剩余年限。利率栏使用小数。">
+          <img th:src="@{/img/manual/guide/refinance.jpg}" loading="lazy" alt="输入金额、两项年化假设和剩余年限。利率栏使用小数。">
+        </a>
+        <figcaption>输入金额、两项年化假设和剩余年限。利率栏使用小数。</figcaption>
+      </figure></li>
+        <li>这里是试算，账户余额和还款计划不会改变。实际还款后再按银行账单核对本金、利息与剩余欠款。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/reports/refinance}">打开决策器 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#admin">下一节 · 管理总览与手机操作 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="admin" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　36</div>
+      <h2>管理总览与手机操作</h2>
+      <p class="location">管理 → 总览</p>
+
+      <ol>
+        <li>电脑从顶栏进入「管理」，手机从菜单进入。侧栏按家庭基础、口径与标签、日常运营、系统分组。手机上的同一份目录收在顶部「切换」里。</li>
+        <li>想放大文字用导航里的字号选择，手机在菜单内。点眼睛图标隐藏金额，分享前仍需检查姓名、备注和自己上传的图片。资产透视的配色在「显示与外观」里选。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/settings.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 点对应的设置名称。手机在管理页顶部点「切换」即可换到其他设置。">
+          <img th:src="@{/img/manual/guide/settings.jpg}" loading="lazy" alt="点对应的设置名称。手机在管理页顶部点「切换」即可换到其他设置。">
+        </a>
+        <figcaption>点对应的设置名称。手机在管理页顶部点「切换」即可换到其他设置。</figcaption>
+      </figure></li>
+        <li>点品牌旁的版本号，或回管理总览看版本卡。先确认当前版本，升级前备份，更新后回来核对版本号。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/palette.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 管理页的显示与外观可调整旭日图配色。">
+          <img th:src="@{/img/manual/guide/palette.jpg}" loading="lazy" alt="管理页的显示与外观可调整旭日图配色。">
+        </a>
+        <figcaption>管理页的显示与外观可调整旭日图配色。</figcaption>
+      </figure></li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin}">打开管理 ↗</a>
+        <a class="goto" th:href="@{/admin/appearance}">显示与外观 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#family">下一节 · 与家人分工 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="family" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　37</div>
+      <h2>与家人分工</h2>
+      <p class="location">管理 → 家庭设置、成员管理</p>
+
+      <ol>
+        <li>到家庭设置里改家庭名和图标，核对本位币等基本信息。在成员管理中添加家人或修改显示名，临时密码只给本人，首次登录按提示改密。</li>
+        <li>在账户编辑页选主理人，填报时各自查看负责的账户。共同账户约定由一人录一次，另一人核对。找不到某个账户时，先取消“只看我的”和类型筛选。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/settings.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 家庭名称与图标在家庭设置中修改，成员各用自己的登录名。">
+          <img th:src="@{/img/manual/guide/settings.jpg}" loading="lazy" alt="家庭名称与图标在家庭设置中修改，成员各用自己的登录名。">
+        </a>
+        <figcaption>家庭名称与图标在家庭设置中修改，成员各用自己的登录名。</figcaption>
+      </figure></li>
+        <li>成员停止使用前先检查其名下账户和固定收支。将待办转给现有成员，再根据页面的依赖提示决定归档或删除。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/members}">管理成员 ↗</a>
+        <a class="goto" th:href="@{/admin/family}">家庭设置 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#d1">下一节 · 外币账户与汇率 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="d1" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　38</div>
+      <h2>外币账户与汇率</h2>
+      <p class="location">管理 → 汇率维护</p>
+      <div class="practice" data-sim="currency" hidden>
+        <h3>换个币种看同一本账</h3>
+        <div class="pick"><button type="button" data-ccy="CNY">人民币</button><button type="button" data-ccy="USD">美元</button><button type="button" data-ccy="HKD">港币</button></div>
+        <output></output>
+      </div>
+      <ol>
+        <li>建账户时选原币。美元账户按美元填，先不要自己换成人民币。家庭合计再按对应账期汇率转换到本位币。</li>
+        <li>报表或仪表盘切换显示币种，只改变金额的显示单位。比较两组数字时，先让账期和币种相同。比率不需要按汇率再换算。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/fx.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先看是哪一期、从哪种币换到哪种币，以及是自动获取还是手填。">
+          <img th:src="@{/img/manual/guide/fx.jpg}" loading="lazy" alt="先看是哪一期、从哪种币换到哪种币，以及是自动获取还是手填。">
+        </a>
+        <figcaption>先看是哪一期、从哪种币换到哪种币，以及是自动获取还是手填。</figcaption>
+      </figure></li>
+        <li>缺汇率时到「汇率维护」核对期号、方向和来源，尝试获取或手工补齐，再回原页复查。跨币种划转的实收金额以实际到账为准。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/fx}">查看各期汇率 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#d2">下一节 · 指标、模板和数值阈值 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="d2" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　39</div>
+      <h2>指标、模板和数值阈值</h2>
+      <p class="location">管理 → 指标设置</p>
+
+      <ol>
+        <li>找不到某项指标时，在「指标设置」检查家庭或账户对应的选项，勾选保存。如果位置有了、数字却为空，再查是否缺历史数据。</li>
+        <li>「账户模板」和「产品类目」用于查默认类型、流动性、风险和基准。在具体账户的编辑页核对产品类目。现金流类别则描述收支性质，和产品类目用途不同。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/metrics.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 家庭指标控制概览，账户指标控制表格列。保存后回原页面核对。">
+          <img th:src="@{/img/manual/guide/metrics.jpg}" loading="lazy" alt="家庭指标控制概览，账户指标控制表格列。保存后回原页面核对。">
+        </a>
+        <figcaption>家庭指标控制概览，账户指标控制表格列。保存后回原页面核对。</figcaption>
+      </figure></li>
+        <li>「数值阈值」里可检查填报提示、体检阈值和支出分析开关。一次只改一项，保存并回目标页面确认效果。调低提醒灵敏度不会消除账面差额。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/metrics}">打开指标设置 ↗</a>
+        <a class="goto" th:href="@{/admin/product-categories}">产品类目 ↗</a>
+        <a class="goto" th:href="@{/admin/calc-tweaks}">数值阈值 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#sources">下一节 · 行情与数据源 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="sources" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　40</div>
+      <h2>行情与数据源</h2>
+      <p class="location">管理 → 数据源接入</p>
+
+      <ol>
+        <li>股价、汇率、贵金属和宏观数据从「数据源接入」查起。券商自己的账户在「券商同步」关联，模型在「AI 接入」配置。</li>
+        <li>发现估值不动时，先看市场、代码、币种与最近报价日期，再从持仓页点「手动刷价」。遇到休市或来源暂不可用，旧报价不代表今天的成交价。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/sources.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 先看行情自动拉取是否开启，再看最近报价和更新节奏。">
+          <img th:src="@{/img/manual/guide/sources.jpg}" loading="lazy" alt="先看行情自动拉取是否开启，再看最近报价和更新节奏。">
+        </a>
+        <figcaption>先看行情自动拉取是否开启，再看最近报价和更新节奏。</figcaption>
+      </figure></li>
+        <li>场外基金另看净值日期。整个来源都异常时，检查服务能否访问数据源。修复后再核对持仓页和仪表盘的合计。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/integrations}">查看数据源 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#ai">下一节 · 接入模型与查看发送内容 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="ai" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　41</div>
+      <h2>接入模型与查看发送内容</h2>
+      <p class="location">管理 → AI 接入</p>
+
+      <ol>
+        <li>先用基础功能记完账。需要解读时再选平台，保存凭据，选择文字型号。截图识别还需另选支持图片的型号并启用。自有兼容服务需确认基础地址、认证方式和完整型号。</li>
+        <li>测试连接可能产生费用。看到「测试环境 · 未调用」说明服务端阻止了请求，不能据此判断连接成功。检查失败时先看选中的平台、型号和权限。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/peek.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 打开「看 AI 收到了什么」后，从已有结果旁的终端按钮查看对应记录。">
+          <img th:src="@{/img/manual/guide/peek.jpg}" loading="lazy" alt="打开「看 AI 收到了什么」后，从已有结果旁的终端按钮查看对应记录。">
+        </a>
+        <figcaption>打开「看 AI 收到了什么」后，从已有结果旁的终端按钮查看对应记录。</figcaption>
+      </figure></li>
+        <li>在已有结果旁点「&gt;_」查看当次材料。金额、备注、截图或工具返回的账户名可能交给服务方，只向可信服务发送必要资料。更换配置后，旧结果可能只代表当时的设置。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/ai-access}">查看 AI 接入 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#ask">下一节 · 向超级 Agent 提问 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="ask" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　42</div>
+      <h2>向超级 Agent 提问</h2>
+      <p class="location">管理 → AI 接入 → 超级 Agent</p>
+
+      <ol>
+        <li>在 AI 接入页启用超级 Agent。本机模式需要支持工具调用的文字型号，模型仍可能在远端运行。托管模式按向导另配服务。设置就绪后从页面入口进入对话。</li>
+        <li>新建对话，先问一个可核实的问题，例如“上月净资产增加里，有多少来自收支结余？”再追问涉及哪些账户。核对引用、账期和币种，回报表查看原数。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/peek.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 提问前核对可见范围，回答后回到引用的账期和账户核实。">
+          <img th:src="@{/img/manual/guide/peek.jpg}" loading="lazy" alt="提问前核对可见范围，回答后回到引用的账期和账户核实。">
+        </a>
+        <figcaption>提问前核对可见范围，回答后回到引用的账期和账户核实。</figcaption>
+      </figure></li>
+        <li>出现记住偏好的确认卡时，先看内容再决定保存或忽略。给外部工具开只读口令时选最小范围，像保管密码一样保管它，不再使用时撤销。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/ask}">打开超级 Agent ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#d3">下一节 · 立即备份与导出 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="d3" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　43</div>
+      <h2>立即备份与导出</h2>
+      <p class="location">管理 → 备份</p>
+
+      <ol>
+        <li>在大批导入、删除账户或升级前，先点「立即备份」。等页面返回，核对最近一次备份的时间、结果和大小。失败时先解决存储空间或权限问题。</li>
+        <li>用「导出 CSV 包」离线查看账本，单个账户可从账户簿导出账本 CSV。导出内容含家庭信息，妥善保存。恢复整套系统需要数据库备份。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/backup.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 立即备份用于恢复准备，导出 CSV 包用于核对数据。">
+          <img th:src="@{/img/manual/guide/backup.jpg}" loading="lazy" alt="立即备份用于恢复准备，导出 CSV 包用于核对数据。">
+        </a>
+        <figcaption>立即备份用于恢复准备，导出 CSV 包用于核对数据。</figcaption>
+      </figure></li>
+        <li>误删单个账户先去回收站。确实要整库恢复时，让部署者按恢复指南核对备份和日期，先保留当前数据。恢复会替换现有记录。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/backup}">查看备份 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#audit">下一节 · 审计与账目对账 →</a>
+      </nav>
+    </section>
+    <section class="chapter ch" id="audit" tabindex="-1">
+      <div class="badge-opt">管理与维护　/　44</div>
+      <h2>审计与账目对账</h2>
+      <p class="location">管理 → 审计、账目对账</p>
+
+      <ol>
+        <li>想知道哪次操作改变了数据，到审计日志按类型和时间查记录，结合成员、操作对象和账期定位。另开账户详情交叉核对。</li>
+        <li>怀疑有持仓的账户记了流水却没进余额，到「账目对账」选回看区间。对照资金流入、余额变化和提示，点账户查现金行、数量、划转与估值记录。
+      <figure class="fig">
+        <a th:href="@{/img/manual/guide/audit.jpg}" target="_blank" rel="noopener" aria-label="放大查看 · 只读对账会提示可能漏入余额的流水，点账户查持仓与原始记录。">
+          <img th:src="@{/img/manual/guide/audit.jpg}" loading="lazy" alt="只读对账会提示可能漏入余额的流水，点账户查持仓与原始记录。">
+        </a>
+        <figcaption>只读对账会提示可能漏入余额的流水，点账户查持仓与原始记录。</figcaption>
+      </figure></li>
+        <li>这里不会自动改账。先排除真实价格变化和汇率影响，确认漏项后回原入口更正，再核对同一个月。</li>
+      </ol>
+      <div class="guide-links">
+        <span th:if="${me == null}">登录后操作</span>
+        <a class="goto" th:href="@{/admin/reconcile}">查看对账结果 ↗</a>
+        <a class="goto" th:href="@{/admin/audit}">审计日志 ↗</a>
+      </div>
+      <nav class="guide-bottom" aria-label="章节翻页">
+        <a href="#top">回目录</a>
+        <a href="#ch1">从头阅读 ↑</a>
+      </nav>
+    </section>
+  </article>
 </main>
-<script>
-(function(){
-  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  /* ── 滚动进场 ── */
-  var io = new IntersectionObserver(function(es){
-    es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
-  }, {threshold:.15});
-  document.querySelectorAll('.reveal, .tl-node').forEach(function(el, i){
-    el.style.transitionDelay = (Math.min(i,6)*70) + 'ms';
-    io.observe(el);
-  });
-
-  /* ── 演示 A · 分步播放 ── */
-  var runA = document.getElementById('runA'), resetA = document.getElementById('resetA');
-  var timers = [];
-  function clearA(){
-    timers.forEach(clearTimeout); timers = [];
-    document.querySelectorAll('#laneA-ok .step-row, #laneA-bad .step-row').forEach(function(r){ r.classList.remove('on'); });
-    document.getElementById('verdA-ok').classList.remove('on');
-    document.getElementById('verdA-bad').classList.remove('on');
-    runA.disabled = false;
-  }
-  function playA(){
-    clearA(); runA.disabled = true;
-    var rows = [1,2,3,4], gap = reduce ? 0 : 620;
-    rows.forEach(function(i, k){
-      timers.push(setTimeout(function(){
-        document.querySelectorAll('.step-row[data-i="'+i+'"]').forEach(function(r){ r.classList.add('on'); });
-      }, k*gap));
-    });
-    timers.push(setTimeout(function(){
-      document.getElementById('verdA-ok').classList.add('on');
-      document.getElementById('verdA-bad').classList.add('on');
-      runA.disabled = false;
-    }, rows.length*gap + 250));
-  }
-  runA.addEventListener('click', playA);
-  resetA.addEventListener('click', clearA);
-
-  /* ── 演示 B · 三步下钻 ── */
-  var pips = [].slice.call(document.querySelectorAll('.pip'));
-  var chip1 = document.getElementById('chip1'), tblB = document.getElementById('tblB'),
-      cellHot = document.getElementById('cellHot'), drawerB = document.getElementById('drawerB'),
-      sunHint = document.getElementById('sunHint');
-  function setStep(n){
-    pips.forEach(function(p){ p.classList.toggle('on', +p.dataset.step === n); });
-    // 旭日:第 2 步起把非高风险的块压暗、高风险加粗
-    document.querySelectorAll('.seg').forEach(function(s){
-      var isHigh = s.dataset.risk === 'high';
-      s.classList.toggle('dim', n >= 2 && !isHigh);
-      s.classList.toggle('hot', n >= 2 && isHigh && s.classList.contains('inner'));
-    });
-    chip1.classList.toggle('on', n >= 2);
-    tblB.classList.toggle('on', n >= 2);
-    cellHot.classList.toggle('hot', n >= 3);
-    drawerB.classList.toggle('on', n >= 3);
-    sunHint.textContent = n === 1 ? '高风险 34.5% · 未分类 59.7%'
-      : (n === 2 ? '已筛出「高风险」· 其余压暗' : '范围已锁定 · 明细见右侧抽屉');
-  }
-  pips.forEach(function(p){ p.addEventListener('click', function(){ setStep(+p.dataset.step); }); });
-  document.getElementById('segHigh').addEventListener('click', function(){ setStep(2); });
-  cellHot.addEventListener('click', function(){ setStep(3); });
-  setStep(1);
-
-  /* 演示 B 进入视口时自动走一遍(只走一次,不打扰) */
-  var demoB = document.getElementById('tblB').closest('.stage');
-  var ioB = new IntersectionObserver(function(es){
-    es.forEach(function(e){
-      if(!e.isIntersecting || reduce) return;
-      ioB.unobserve(e.target);
-      setTimeout(function(){ setStep(2); }, 700);
-      setTimeout(function(){ setStep(3); }, 1900);
-    });
-  }, {threshold:.35});
-  if (demoB) ioB.observe(demoB);
-  /* 阅读进度条(教程页是读物,给个进度感) */
-  var bar = document.getElementById('readbar');
-  if (bar) {
-    var tick = function () {
-      var h = document.body.scrollHeight - innerHeight;
-      bar.style.width = (h > 0 ? Math.min(100, scrollY / h * 100) : 0) + '%';
-    };
-    addEventListener('scroll', tick, {passive:true}); tick();
-  }
-  /* ── 演示 C · 币种切换 ── */
-  var RATE = {CNY:[1,'¥','1 CNY = 1.0000 CNY'], USD:[0.148120,'$','1 CNY = 0.1481 USD'], HKD:[1.161700,'HK$','1 CNY = 1.1617 HKD']};
-  function fmtAmt(v, sym){ return sym + Math.round(v).toLocaleString('en-US'); }
-  document.querySelectorAll('.ccybtn').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var k = btn.dataset.ccy, r = RATE[k];
-      document.querySelectorAll('.ccybtn').forEach(function (b) { b.classList.toggle('on', b === btn); });
-      document.querySelectorAll('.ccyval.scaled').forEach(function (el) {
-        el.textContent = fmtAmt(Number(el.dataset.amt) * r[0], r[1]);
-      });
-      var rt = document.getElementById('ccyRate'); if (rt) rt.textContent = r[2];
-    });
-  });
-
-  /* ── 演示 D · 人赚 vs 钱赚 ── */
-  var CASES = {
-    1: {h:100000, m:0,      t:'资产全靠往里存钱,投资没产生任何回报 —— 该检查配置是不是过于保守、或者钱是不是躺在活期里。'},
-    2: {h:50000,  m:50000,  t:'一半是攒的、一半是投资赚的 —— 比较健康的结构,继续保持。'},
-    3: {h:160000, m:-60000, t:'看着涨了 10 万,其实<b>投资亏了 6 万</b>,全靠工资硬填。只看净资产会完全误判 —— 这正是要拆开看的理由。'}
-  };
-  document.querySelectorAll('[data-case]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var c = CASES[btn.dataset.case];
-      document.querySelectorAll('[data-case]').forEach(function (b) { b.classList.toggle('on', b === btn); });
-      var tot = Math.abs(c.h) + Math.abs(c.m) || 1;
-      document.getElementById('segHuman').style.width = (Math.abs(c.h) / tot * 100) + '%';
-      document.getElementById('segMoney').style.width = (Math.abs(c.m) / tot * 100) + '%';
-      document.getElementById('segMoney').className = c.m < 0 ? 'seg-base' : 'seg-money';
-      document.getElementById('segMoney').textContent = c.m < 0 ? '钱亏' : '钱赚';
-      var sign = function (v) { return (v >= 0 ? '+¥' : '−¥') + Math.abs(v).toLocaleString('en-US'); };
-      document.getElementById('valHuman').textContent = sign(c.h);
-      document.getElementById('valMoney').textContent = sign(c.m);
-      document.getElementById('valMoney').style.color = c.m < 0 ? 'var(--rust)' : 'var(--forest)';
-      document.getElementById('dVerdict').innerHTML = c.t;
-    });
-  });
-
-})();
-</script>
+<dialog id="manual-zoom" aria-label="放大查看截图">
+  <button type="button" class="btn-paper" aria-label="关闭大图" title="关闭大图">
+    <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+  </button>
+  <div><img alt=""></div>
+  <p></p>
+</dialog>
+<script th:src="@{/js/manual.js(v=${buildVersion})}" defer></script>
 </body>
 </html>
