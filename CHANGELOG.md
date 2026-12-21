@@ -2,10 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
-## [v1.45.12] · 项目许可变更
+## [v1.45.12] · 2026-12-21 · 项目许可变更
 
 - 自本版起采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。第 2 条定义的排除方不获授权，再分发和衍生作品须保留该限制。历史版本与第三方组件的原授权不变，见 [NOTICE](NOTICE)。
 - 同步贡献指南、落地页、应用包和镜像的许可声明。账本数据、计算规则和配置不变，无需数据库迁移。
+- 已从 `d5e14fae` 发布。生产数据库已备份，健康检查和登录页均返回 200。应用与富途启动器的 `v1.45.12` 和 `latest` 分别指向同一镜像索引，`linux/amd64` 和 `linux/arm64` 均标注 `LicenseRef-MITNC-1.0`。[Docker 构建](https://github.com/LuoDi-Nate/financial-management/actions/runs/50789662037) · [发布说明](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.12)。
 
 ## [v1.45.11] · 2026-12-16 · 新手图文手册与互动演示（#45）
 
