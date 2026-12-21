@@ -12,10 +12,13 @@ RUN if [ "$CN_MIRROR" = "0" ]; then cp maven-settings-central.xml maven-settings
 # 先拉依赖,利用层缓存(源码变动不重拉依赖)
 RUN mvn -s maven-settings.xml -B -q dependency:go-offline -DskipTests || true
 COPY src ./src
+COPY LICENSE NOTICE ./
+COPY LICENSES/Apache-2.0.txt ./LICENSES/
 RUN mvn -s maven-settings.xml -B -DskipTests clean package
 
 # ---------- 运行 ----------
 FROM eclipse-temurin:21-jre
+LABEL org.opencontainers.image.licenses="LicenseRef-MITNC-1.0"
 # db/apply.sh 需 mysql client;healthcheck 需 curl;脚本用 bash;时区
 RUN apt-get update \
  && apt-get install -y --no-install-recommends default-mysql-client curl ca-certificates tzdata bash \
@@ -23,6 +26,8 @@ RUN apt-get update \
 ENV TZ=Asia/Shanghai \
     JAVA_OPTS="-Xms256m -Xmx512m"
 WORKDIR /app
+COPY LICENSE NOTICE ./
+COPY LICENSES/Apache-2.0.txt ./LICENSES/
 COPY --from=build /src/target/app.jar /app/app.jar
 COPY db /app/db
 COPY docker/entrypoint.sh /app/entrypoint.sh

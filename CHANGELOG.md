@@ -2,6 +2,11 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## [v1.45.12] · 项目许可变更
+
+- 自本版起采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。第 2 条定义的排除方不获授权，再分发和衍生作品须保留该限制。历史版本与第三方组件的原授权不变，见 [NOTICE](NOTICE)。
+- 同步贡献指南、落地页、应用包和镜像的许可声明。账本数据、计算规则和配置不变，无需数据库迁移。
+
 ## [v1.45.11] · 2026-12-16 · 新手图文手册与互动演示（#45）
 
 - 按任务查找建账、填报、持仓、报表、目标和管理步骤。新增示例家庭的分步演示和可放大的截图。

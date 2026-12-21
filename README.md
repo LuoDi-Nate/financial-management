@@ -4,7 +4,7 @@
 > 算得出真实年化、分得清「人赚的」和「钱赚的」;大账户手 key 太累?**AI 截图一拍就把每支真实持仓识别拆开**;
 > 还有 AI 帮你诊断持仓与配置、看清风险敞口、把再平衡落成可执行的行动(只解读,不荐产品、不预测涨跌)。
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 [![Java 21](https://img.shields.io/badge/Java-21-orange)](https://openjdk.org/projects/jdk/21/)
 [![Spring Boot 3.3](https://img.shields.io/badge/Spring%20Boot-3.3-green)](https://spring.io/projects/spring-boot)
 
@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.12](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.12) · 项目许可变更**
+从本版起采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。旧版本和第三方组件保留原授权，详见 [NOTICE](NOTICE)。升级无需迁移数据库。
+
 **[v1.45.11](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.11) · 新手图文手册与互动演示**
 打开[使用手册](docs/how-to-use.md)，从第一张工资卡开始，按图完成建账、填报和核对余额。站内手册支持搜索和放大截图，还能用示例账本试一遍，不会改动自家数据。
-
-**[v1.45.10](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.10) · 超级 Agent 本机直连 Gemini**
-修复查询家庭数据后因工具调用签名丢失而中断回答的问题。并行查询按调用顺序返回结果，升级后无需重新配置模型服务。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
@@ -120,7 +120,7 @@
 - **决策辅助** — 账户级基准对照 / 提前还贷决策器(NPV 18 年视角)/ 应急金不闲置提示
 - **截止前强提醒** — 3 种填报模板 · 截止前 N 天短信(阿里云,可选)+ 站内 banner 兜底
 - **全在管理页热改** — LLM key / 股票开关 + cron / 汇率 cron / checkup 阈值 / 会话期 等运营参数实时生效不重启(DB > env > 代码默认 三层 fallback)
-- **一键部署 + 隐私可移植** — Docker compose 一键(amd64 + arm64,覆盖 NAS / Apple Silicon)或 systemd 直装 · 自托管,数据只在自己服务器 · 真名脱敏后才喂 LLM · 手机号 / aksk / key 双重防回归 · CSV 一键导出 · AGPL-3.0 开源
+- **一键部署 + 隐私可移植** — Docker compose 一键(amd64 + arm64,覆盖 NAS / Apple Silicon)或 systemd 直装 · 自托管,数据只在自己服务器 · 真名脱敏后才喂 LLM · 手机号 / aksk / key 双重防回归 · CSV 一键导出
 
 > 想知道每个能力是哪个版本加的、完整迭代史 → 见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -357,6 +357,7 @@ bash scripts/regression-data.sh # 数据层/口径回归(原 e2e.sh · curl 端�
 - [v1.45.9 首页收益进度和退休预计月份](prd/v1.45.9.md) · [技术设计](tech-design/v1.45.9.md)。
 - [v1.45.10 超级 Agent 本机直连 Gemini](prd/v1.45.10.md) · [技术设计](tech-design/v1.42.md#附录--v14510-gemini-工具调用签名)。
 - [v1.45.11 图文手册](prd/v1.45.11.md) · [技术设计](tech-design/v1.45.11.md)。
+- [v1.45.12 项目许可变更](prd/v1.45.12.md) · [技术设计](tech-design/v1.45.md#v14512--项目许可变更)。
 - [v1.43 退休资金净额](prd/v1.43.md) · [技术设计](tech-design/v1.43.md)。
 
 - [v1.42.1 退休目标详情与旧版对齐](prd/v1.42.1.md) · [技术方案附录](tech-design/v1.42.md#附录--v1421-目标-ai-月报)。统一进度、资金说明及 AI 月报的呈现，不改退休计算口径。
@@ -571,14 +572,13 @@ financial-management/
 
 ## License
 
-**AGPL-3.0**(v1.36.0 之后的版本)· 见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)。
+自 v1.45.12 起，家庭账房采用 **[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)**，自定义 SPDX 标识为 `LicenseRef-MITNC-1.0`。源码公开可审计。因第 2 条对特定主体设有限制，本许可不符合 [OSI 开源定义第 5 条](https://opensource.org/osd)。
 
-- 个人、家庭、公司内部自用、修改、再分发都可以,也可以商用;
-- 改了之后通过网络给别人用(比如做成托管服务),必须把改过的完整源码按 AGPL 公开;
-- 不想公开改动的组织(闭源改造、嵌进闭源产品或服务)可以申请**商业授权**,开 issue 联系作者;
-- **v1.36.0 及以前的版本仍是 Apache 2.0**,不受影响。
+- 除第 2 条定义的 Anthropic、关联方及其他排除方外，使用者可按许可使用、修改、分发和商用。独立用户为自身非 Anthropic 目的可自行选择工具，使用工具不授予 Anthropic 保留、训练或评估本作品的权利。
+- 复制本作品或其实质性部分时须保留版权、许可声明和第 2 条。再分发、再许可和衍生作品仍受第 2 条约束。完整条款以 [LICENSE](LICENSE) 为准。
+- 历史版本按对应标签下的许可发布。v1.36.0 及以前为 [Apache-2.0](https://github.com/LuoDi-Nate/financial-management/blob/v1.36.0/LICENSE)，v1.36.1 至 v1.45.11 为 [AGPL-3.0-only](https://github.com/LuoDi-Nate/financial-management/blob/v1.45.11/LICENSE)。
 
-贡献代码需同意 [`CONTRIBUTING.md`](CONTRIBUTING.md) 里的贡献者授权条款(为了让双许可成立)。
+独立授权的贡献和第三方组件保留各自的许可，详见 [NOTICE](NOTICE)。商用前请另查所用依赖的条款，包括随应用打包的富途 API 非商业许可。提交贡献前请阅读[贡献者授权条款](CONTRIBUTING.md)。
 
 ## 致谢
 

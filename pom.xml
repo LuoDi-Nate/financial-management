@@ -17,6 +17,14 @@
     <name>家庭账房</name>
     <description>Family asset management · v0.1</description>
 
+    <licenses>
+        <license>
+            <name>MIT + NO CLAUDE License (MITNC-1.0)</name>
+            <url>https://github.com/LuoDi-Nate/financial-management/blob/master/LICENSE</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
     <properties>
         <java.version>21</java.version>
         <maven.compiler.release>21</maven.compiler.release>
@@ -155,6 +163,16 @@
     <build>
         <finalName>app</finalName>
         <resources>
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>META-INF</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>NOTICE</include>
+                    <include>LICENSES/Apache-2.0.txt</include>
+                </includes>
+            </resource>
             <resource>
                 <directory>src/main/resources</directory>
             </resource>

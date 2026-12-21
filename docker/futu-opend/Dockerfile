@@ -15,6 +15,7 @@
 #   - 不复用 app 镜像基底(temurin JRE 493MB):为一个 shell 下载器背一个 JRE 不合适
 # =========================================================
 FROM debian:12-slim
+LABEL org.opencontainers.image.licenses="LicenseRef-MITNC-1.0"
 
 # openssl 用于生成 API 通道的 RSA 私钥(见 entrypoint.sh);curl 下载;ca-certificates 校验 TLS
 RUN apt-get update \
@@ -27,6 +28,8 @@ RUN apt-get update \
 RUN useradd -r -u 10002 -m -d /home/futu -s /usr/sbin/nologin futu
 
 WORKDIR /opt/futu
+COPY LICENSE NOTICE ./
+COPY LICENSES/Apache-2.0.txt ./LICENSES/
 COPY docker/futu-opend/entrypoint.sh docker/futu-opend/control-loop.sh ./
 # 唯一来源:仓库里的 deploy/futu-opend-releases.json(app 也读同一份)
 COPY deploy/futu-opend-releases.json ./releases.json

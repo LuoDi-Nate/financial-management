@@ -1,5 +1,7 @@
 # awesome-selfhosted 上游收录 · 条目草稿与提交清单
 
+> 历史草稿，仅适用于 v1.36.1 至 v1.45.11。自 v1.45.12 起使用 [MITNC-1.0](../LICENSE)，不能沿用下方 AGPL 条目提交。上游收录条件与许可字段由维护者核对。
+
 目标仓库:**`awesome-selfhosted/awesome-selfhosted-data`**(master 分支的 `software/` 目录)。
 `awesome-selfhosted/awesome-selfhosted` 里的 README / HTML 列表是**从这个 data 仓生成的导出物**,不要直接改那边;
 各中文 fork(haiiiiiyun / susetao / …)是上游翻译镜像,一般不单收新项目 → 不优先。

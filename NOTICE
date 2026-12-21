@@ -5,47 +5,40 @@ https://github.com/LuoDi-Nate/financial-management
 许可证 / License
 ================
 
-自 v1.36.0 之后的版本起,本项目按 GNU Affero General Public License v3.0 发布
-(SPDX: AGPL-3.0-only,全文见 LICENSE)。
+自 v1.45.12 起，本项目采用 MIT + NO CLAUDE License (MITNC-1.0)。
+完整条款见 LICENSE。自定义 SPDX 标识为 LicenseRef-MITNC-1.0。
+本许可不向第 2 条定义的排除方授予权利。复制本作品或其实质性部分时，
+须保留版权声明、许可声明及第 2 条。再分发、再许可和衍生作品仍受第 2 条约束。
 
-Starting with the first release after v1.36.0, this project is licensed under the
-GNU Affero General Public License v3.0 (SPDX: AGPL-3.0-only). See LICENSE.
+Starting with v1.45.12, this project uses the MIT + NO CLAUDE License
+(MITNC-1.0). See LICENSE for the full terms (LicenseRef-MITNC-1.0).
+No rights are granted to Excluded Parties as defined in Section 2.
+Retain the copyright notice, permission notice and Section 2 in all copies
+or substantial portions. Section 2 continues to apply to redistribution,
+sublicensing and derivative works.
 
-v1.36.0 及以前的版本(含其 git tag)仍按 Apache License 2.0 发布,不受本次变更影响。
-
-Releases up to and including v1.36.0 remain available under the Apache License 2.0.
-
-AGPL 的要点 / What AGPL means here
----------------------------------
-
-- 个人、家庭、公司内部自用、学习、修改、再分发:都可以,也可以商用。
-- 如果你修改了本项目,并通过网络把它提供给别人使用(例如做成托管服务),
-  必须把修改后的完整源码以 AGPL-3.0 向这些用户公开(AGPL 第 13 条)。
-
-- Using, studying, modifying and redistributing are all allowed, including commercially.
-- If you modify this project and let others use it over a network (e.g. as a hosted
-  service), you must offer them the complete corresponding source of your modified
-  version under the AGPL-3.0 (section 13).
-
-商业授权 / Commercial license
+历史版本 / Previous releases
 -----------------------------
 
-不想或不能遵守 AGPL 条款的组织(例如想闭源改造、或把它嵌入闭源产品 / 服务),
-可以向作者申请单独的商业授权。请在 GitHub 上开 issue 联系作者。
+已经发布的版本保留各自的许可，详见对应 Git 标签下的 LICENSE。
+Previously released versions retain their licenses. See LICENSE at each tag.
 
-Organizations that cannot comply with the AGPL (e.g. closed-source modifications or
-embedding in proprietary products or services) may obtain a separate commercial
-license from the author. Please open a GitHub issue to get in touch.
+- v1.36.0 及以前 / through v1.36.0: Apache-2.0
+- v1.36.1 至 v1.45.11 / v1.36.1 through v1.45.11: AGPL-3.0-only
 
 第三方贡献 / Third-party contributions
 --------------------------------------
 
-commit f1eabc4(PR #2,加密账户刷新报价)由 Huanyu 贡献,当时按 Apache License 2.0 提交;
-这部分代码的 Apache-2.0 授权与版权归属保持不变,随本项目整体按 AGPL-3.0 分发。
+Huanyu 在 PR #2（f1eabc4）中贡献的加密账户刷新报价代码保留原版权和
+Apache-2.0 许可，全文见 LICENSES/Apache-2.0.txt。
+freeman-m 在 PR #50（29dbf69c）中贡献的 Gemini 工具调用签名修复按提交时的
+贡献条款接收。原有 AGPL-3.0 授权不变，维护者可按该条款再许可。
+第三方库、字体及其他独立授权的材料仍遵循各自的许可证。
 
-Commit f1eabc4 (PR #2, crypto account quote refresh) was contributed by Huanyu under
-the Apache License 2.0. That contribution keeps its original Apache-2.0 grant and
-attribution and is distributed as part of this project under the AGPL-3.0.
-
-此后的贡献按 CONTRIBUTING.md 中的贡献者授权条款接收。
-Later contributions are accepted under the contributor terms in CONTRIBUTING.md.
+Huanyu's crypto account quote refresh (PR #2, f1eabc4) retains its original
+copyright and Apache-2.0 grant. See LICENSES/Apache-2.0.txt.
+The Gemini tool call signature fix by freeman-m (PR #50, 29dbf69c) was
+submitted under the contributor terms then in effect. Those terms allow
+the maintainer to sublicense the contribution and preserve its existing
+AGPL-3.0 grant. Third-party libraries, fonts and other separately licensed
+materials retain their own licenses.

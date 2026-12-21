@@ -100,7 +100,7 @@ db/migration/V1…V33.sql          版本化迁移，schema_history 记录，绝
 Demo，假数据随便造：
 https://beta.dixi-token.top  （wangergou / demo1234）
 
-源码，Apache 2.0：
+源码与许可（自 v1.45.12 起采用 MITNC-1.0）：
 https://github.com/LuoDi-Nate/financial-management
 
 没有付费版，没有课程，没有星球。有问题直接开 issue，我都会回。
