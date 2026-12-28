@@ -18,17 +18,26 @@ function envelope(code, msg) {
 /**
  * @param {string} reportXml     GetStatement 要回放的报表
  * @param {string} expiredToken  用这个口令发 SendRequest 时回 1012(口令过期)
- * @returns {Promise<{server, port, hits: Array<{path, ua}>, setReport: (xml: string) => void}>}
+ * @param {boolean} failFirstGet 首次下载返回 503，验证复用回执
+ * @returns {Promise<{server, port, hits: Array<{path, ua, validRef}>, setReport: (xml: string) => void}>}
  *          setReport:换一份报表(v1.29 flow 41 用:模拟「过了几天,有一张期权到期了」)
  */
-function start(reportXml, expiredToken) {
+function start(reportXml, expiredToken, failFirstGet = false) {
   const hits = [];
   const cur = { xml: reportXml };
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
-      hits.push({ path: u.pathname, ua: req.headers['user-agent'] || '' });
+      const get = u.pathname.endsWith('/GetStatement');
+      hits.push({ path: u.pathname, ua: req.headers['user-agent'] || '',
+                  validRef: get && u.searchParams.get('q') === '555001' });
       if (!req.headers['user-agent']) { res.writeHead(403); res.end('Error 403 - Access Denied'); return; }
+      if (get && failFirstGet) {
+        failFirstGet = false;
+        res.writeHead(503);
+        res.end('Busy');
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'text/xml' });
       if (u.pathname.endsWith('/SendRequest')) {
         if (u.searchParams.get('t') === expiredToken) { res.end(envelope(1012, 'Token has expired.')); return; }

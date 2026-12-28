@@ -2,6 +2,10 @@
 
 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。每个版本详细需求见对应 [`prd/vX.Y.md`](prd/),技术设计见 [`tech-design/vX.Y.md`](tech-design/),QA case 见 [`docs/qa-cases.md`](docs/qa-cases.md)。
 
+## 未发布 · 盈透只读同步（#52）
+
+- 网络超时、服务端 5xx 或报表服务短暂繁忙时，申请和下载共享两次重试。下载重用回执，口令问题不重试。感谢 @hillerliao 提供故障记录和修复思路。
+
 ## [v1.45.12] · 2026-12-21 · 项目许可变更
 
 - 自本版起采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。第 2 条定义的排除方不获授权，再分发和衍生作品须保留该限制。历史版本与第三方组件的原授权不变，见 [NOTICE](NOTICE)。

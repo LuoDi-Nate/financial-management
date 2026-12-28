@@ -53,7 +53,7 @@ module.exports = {
 
     // ── 前置 ──────────────────────────────────────────────────────────
     state.before = Object.fromEntries(KEYS.map(k => [k, cfg(k)]));
-    const stub = await ibkrStub.start(SAMPLE, EXPIRED);
+    const stub = await ibkrStub.start(SAMPLE, EXPIRED, true);
     state.srv = stub.server;
     state.hits = stub.hits;
     const port = stub.port;
@@ -111,6 +111,9 @@ module.exports = {
 
     await ui.submit('button:has-text("测试盈透 IBKR 连接")', '点「测试盈透 IBKR 连接」');
     await ui.seesText('找到 2 个账户', '测试结果:找到了报表里的两个账户');
+    await ui.assert(state.hits.length === 3 && state.hits[0].path.endsWith('/SendRequest')
+                    && state.hits.slice(1).every(h => h.validRef),
+                    '首次下载 503 后复用回执，未重复申请报表');
     await ui.seesText('U•••4521', '账号打码显示');
     await ui.notSeesText('U1234521', '页面上不出现完整账号');
     await ui.assert(state.hits.every(h => h.ua), '真值层:发往 IBKR 的每个请求都带 User-Agent(不带会被 403)',
@@ -181,8 +184,10 @@ module.exports = {
     await ui.fill('input[name="ibkrToken"]', EXPIRED, '换一个(桩里设成已过期的)口令');
     await ui.submit('form#broker button:has-text("保存券商配置")', '保存');
     await ui.goto(`/accounts/${state.acc}/broker`);
+    const beforeExpired = state.hits.length;
     await ui.submit('form[action$="/broker/sync"] button', '点「立即同步」');
     await ui.seesText('报表口令已过期', '失败说人话:报表口令已过期');
+    await ui.assert(state.hits.length === beforeExpired + 1, '口令过期不重试');
     await ui.seesText('Token has expired.', '并且带着 IBKR 原话');
     const last = db.one(`SELECT last_status FROM broker_link WHERE account_id=${state.acc}`);
     await ui.assert(/^同步失败 · 报表口令已过期/.test(last || ''), '真值层:失败落库(卡片与账户列表读的就是它)', last);

@@ -6182,6 +6182,15 @@ QA_IB="$RD/src/main/java/com/family/finance/service/broker/ibkr"
 
 # v126-IBKR-ERRORS-HUMAN · 用户最常撞上的几个错误码,每个都要有一句人话,并且带 IBKR 原话(上游原话被兜底盖住已犯过三次)
 QA_IBE="$QA_IB/IbkrErrors.java"
+QA_IB_RETRY_TEST="$RD/src/test/java/com/family/finance/service/broker/ibkr/IbkrFlexHttpTest.java"
+{ grep -qF 'MAX_RETRIES = 2;' "$QA_IB/IbkrFlexHttp.java" \
+  && grep -qF 'MAX_POLLS = 6;' "$QA_IB/IbkrFlexHttp.java" \
+  && grep -qF 'timeoutRetriesUseTheOriginalReceipt(' "$QA_IB_RETRY_TEST" \
+  && grep -qF 'busyAndServerFailureDoNotGetSeparateBudgets(' "$QA_IB_RETRY_TEST" \
+  && grep -qF 'interruptedBackoffStopsBeforeNextRequest(' "$QA_IB_RETRY_TEST" \
+  && grep -qF 'state.hits.slice(1).every(h => h.validRef)' "$RD/scripts/e2e/flows/27-ibkr-flex.cjs"; } \
+  && log_ok "ISSUE52-IBKR-RETRY(报表共享重试次数 · 保留回执 · 中断即停)" \
+  || log_bad "ISSUE52-IBKR-RETRY 临时故障处理缺少保护" "见 IbkrFlexHttpTest 和流程 27"
 # 【子 shell ( ) 不是 { }】—— 里面有 exit,用 { } 会把整个 qa-run 退掉(见 v1230-E2E-TWO-LAYER-ASSERT 的注释)
 ( for c in 1012 1013 1014 1015 1018 1019; do grep -q "\"$c\"" "$QA_IBE" || exit 1; done
   grep -q 'IBKR 原话' "$QA_IB/IbkrFlexException.java" \

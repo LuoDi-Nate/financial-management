@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <b>不带 User-Agent 直接 HTTP 403</b>(不是 XML)。</p>
  *
  * <p>限流:官方写的是「每个口令每秒 1 次、每分钟 10 次」。本类对同一口令保证请求间隔 ≥ 1.1 秒;
- * 一次取数 = 1 次 SendRequest + 至多 {@link #MAX_POLLS} 次 GetStatement,总数不超过 7,低于每分钟 10 次。</p>
+ * 单份报表正常申请 1 次、轮询至多 {@link #MAX_POLLS} 次，两个阶段共享 2 次临时故障重试。</p>
  *
  * <p>只有两个 GET,没有任何写操作 —— 报表口令本身也做不到写。</p>
  */
@@ -33,6 +33,8 @@ public class IbkrFlexHttp {
 
     public static final String DEFAULT_BASE = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService";
     static final int MAX_POLLS = 6;
+    static final int MAX_RETRIES = 2;
+    static final long RETRY_DELAY_MS = 3000;
     static final long MIN_INTERVAL_MS = 1100;
     /** 单份报表上限:正常持仓报表几十 KB,超过 20 MB 多半是报表选了全年逐笔明细 */
     static final int MAX_BYTES = 20 * 1024 * 1024;
@@ -80,26 +82,38 @@ public class IbkrFlexHttp {
         return (ibkr || loopback) ? b : DEFAULT_BASE;
     }
 
-    /** 发请求 → 等 → 取报表(遇 1019 等再取)。返回报表 XML 原文。 */
+    /** 回执一旦取得就不再申请。正常轮询与临时故障分别计数，每份报表最多发起 9 次 GET。 */
     public String fetchStatementXml(String token, String queryId) {
-        String sendXml = get("/SendRequest", token, queryId);
-        String ref = IbkrFlexParser.parseSendResponse(sendXml);
-        sleepQuietly(firstWaitMs);
-        IbkrFlexException last = null;
-        for (int i = 0; i < MAX_POLLS; i++) {
-            String body = get("/GetStatement", token, ref);
-            var env = IbkrFlexParser.readEnvelope(body);
-            if (env == null) return body;                    // 不是信封 = 报表
-            IbkrFlexException e = IbkrErrors.fromEnvelope(env.get("ErrorCode"),
-                    env.getOrDefault("ErrorMessage", env.get("Status")));
-            if (!"1019".equals(e.code()) && !"1018".equals(e.code())) throw e;   // 只有「还在生成 / 限流」值得再等
-            last = e;
-            sleepQuietly(pollWaitMs);
+        String ref = null;
+        int retries = 0;
+        int polls = 0;
+        while (true) {
+            try {
+                if (ref == null) {
+                    ref = IbkrFlexParser.parseSendResponse(get("/SendRequest", token, queryId));
+                    pause(firstWaitMs);
+                    continue;
+                }
+                String body = get("/GetStatement", token, ref);
+                var env = IbkrFlexParser.readEnvelope(body);
+                if (env == null) return body;
+                throw IbkrErrors.fromEnvelope(env.get("ErrorCode"),
+                        env.getOrDefault("ErrorMessage", env.get("Status")));
+            } catch (IbkrFlexException e) {
+                if (!e.retryable() || Thread.currentThread().isInterrupted()) throw e;
+                if (ref != null && ("1019".equals(e.code()) || "1018".equals(e.code()))) {
+                    if (++polls >= MAX_POLLS) throw e;
+                    pause(pollWaitMs);
+                } else {
+                    if (retries >= MAX_RETRIES) throw e;
+                    pause(RETRY_DELAY_MS * ++retries);
+                }
+            }
         }
-        throw last != null ? last : new IbkrFlexException("1019", null, IbkrErrors.human("1019"), true);
     }
 
     private String get(String path, String token, String q) {
+        if (Thread.currentThread().isInterrupted()) throw IbkrErrors.network(new InterruptedException());
         throttle(token);
         String url = base + path + "?t=" + enc(token) + "&q=" + enc(q) + "&v=3";
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
@@ -135,15 +149,20 @@ public class IbkrFlexHttp {
             long now = System.currentTimeMillis();
             Long prev = LAST_CALL.get(key);
             if (prev != null && now - prev < MIN_INTERVAL_MS) {
-                sleepQuietly(MIN_INTERVAL_MS - (now - prev));
+                pause(MIN_INTERVAL_MS - (now - prev));
             }
             LAST_CALL.put(key, System.currentTimeMillis());
         }
     }
 
-    private void sleepQuietly(long ms) {
+    private void pause(long ms) {
         if (ms <= 0) return;
-        try { sleeper.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        try {
+            sleeper.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw IbkrErrors.network(e);
+        }
     }
 
     private static String enc(String s) { return URLEncoder.encode(s == null ? "" : s.trim(), StandardCharsets.UTF_8); }
