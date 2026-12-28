@@ -94,11 +94,11 @@
 
 ## 近期更新 · Releases
 
+**[v1.45.13](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.13) · 盈透 Flex 同步自动重试**
+定时或手动同步遇到网络超时、服务端 5xx 或报表服务繁忙时，会在同一轮内最多重试两次。已拿到回执就继续下载，不重新申请报表。无需重新配置或迁移数据库。
+
 **[v1.45.12](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.12) · 项目许可变更**
 从本版起采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。旧版本和第三方组件保留原授权，详见 [NOTICE](NOTICE)。升级无需迁移数据库。
-
-**[v1.45.11](https://github.com/LuoDi-Nate/financial-management/releases/tag/v1.45.11) · 新手图文手册与互动演示**
-打开[使用手册](docs/how-to-use.md)，从第一张工资卡开始，按图完成建账、填报和核对余额。站内手册支持搜索和放大截图，还能用示例账本试一遍，不会改动自家数据。
 
 > 完整发布记录与截图见 [Releases](https://github.com/LuoDi-Nate/financial-management/releases)(本段每版只留 2–4 行,细节不搬过来)。
 
@@ -358,6 +358,7 @@ bash scripts/regression-data.sh # 数据层/口径回归(原 e2e.sh · curl 端�
 - [v1.45.10 超级 Agent 本机直连 Gemini](prd/v1.45.10.md) · [技术设计](tech-design/v1.42.md#附录--v14510-gemini-工具调用签名)。
 - [v1.45.11 图文手册](prd/v1.45.11.md) · [技术设计](tech-design/v1.45.11.md)。
 - [v1.45.12 项目许可变更](prd/v1.45.12.md) · [技术设计](tech-design/v1.45.md#v14512--项目许可变更)。
+- [v1.45.13 盈透 Flex 自动重试](prd/v1.26.md) · [技术设计](tech-design/v1.26.md)。
 - [v1.43 退休资金净额](prd/v1.43.md) · [技术设计](tech-design/v1.43.md)。
 
 - [v1.42.1 退休目标详情与旧版对齐](prd/v1.42.1.md) · [技术方案附录](tech-design/v1.42.md#附录--v1421-目标-ai-月报)。统一进度、资金说明及 AI 月报的呈现，不改退休计算口径。
