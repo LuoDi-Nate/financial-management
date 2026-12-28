@@ -38,9 +38,7 @@ async function rowText(ui) {
 }
 
 const cfg = (k) => db.one(`SELECT value_text FROM family_runtime_config WHERE family_id=${fx.FAM} AND key_name='${k}'`);
-// 按服务器所在时区(Asia/Shanghai)算「今天 + n 天」—— toISOString 是 UTC,凌晨时段会差一天
-const plusDays = (n) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' })
-  .format(new Date(Date.now() + n * 86400000));
+const { plusDays } = ibkrStub;
 
 module.exports = {
   name: '27-ibkr-flex',

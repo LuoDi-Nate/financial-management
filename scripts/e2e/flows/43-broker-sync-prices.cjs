@@ -38,8 +38,8 @@ const base = RAW.replace(/U5550001/g, ACCT).split('\n')
 const SAMPLE = base.replace(/(\s*<\/OpenPositions>)/, `\n${pos('KO', 'COCA-COLA CO', 10, 60)}$1`);
 const SAMPLE2 = SAMPLE.replace(/(\s*<\/OpenPositions>)/, `\n${pos('PEP', 'PEPSICO INC', 5, 150)}$1`);
 
-const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
-const plusDays = (n) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date(Date.now() + n * 86400000));
+const { plusDays } = ibkrStub;
+const today = () => plusDays(0);
 const cfg = (k) => db.one(`SELECT value_text FROM family_runtime_config WHERE family_id=${fx.FAM} AND key_name='${k}'`);
 const snapDate = (t) => db.one(`SELECT DATE_FORMAT(MAX(trade_date),'%Y-%m-%d') FROM stock_price_snapshot WHERE ticker='${t}' AND market='US'`);
 const px = (t) => Number(db.one(`SELECT close_price FROM stock_price_snapshot WHERE ticker='${t}' AND market='US' ORDER BY trade_date DESC LIMIT 1`));

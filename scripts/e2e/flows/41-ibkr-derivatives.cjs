@@ -34,8 +34,7 @@ const EXPIRED = '999988887777666655554444';
 const state = {};
 
 // 按服务器所在时区(Asia/Shanghai)算「今天 + n 天」
-const plusDays = (n) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' })
-  .format(new Date(Date.now() + n * 86400000));
+const { plusDays } = ibkrStub;
 const SOON = plusDays(3);                                   // 2026-10-06 这种
 const SAMPLE = RAW.replace('expiry="20261009"', `expiry="${SOON.replace(/-/g, '')}"`);
 // 第二份报表:SPY 那张看跌到期了(报表里没了)

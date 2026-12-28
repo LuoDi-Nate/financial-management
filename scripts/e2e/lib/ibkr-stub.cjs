@@ -51,4 +51,13 @@ function start(reportXml, expiredToken, failFirstGet = false) {
   });
 }
 
-module.exports = { start };
+// 小型 ICU 可能把 sv-SE 回退到美式日期，date 输入框只接受 ISO 格式。
+function plusDays(n) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai',
+  }).formatToParts(Date.now() + n * 86400000);
+  const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return [date.year, date.month, date.day].join('-');
+}
+
+module.exports = { start, plusDays };
